@@ -104,6 +104,7 @@ struct GhRepoView {
     full_name: String,
     private: bool,
     default_branch: String,
+    archived: bool,
     connected: bool,
 }
 
@@ -216,6 +217,7 @@ async fn github_repositories(
                     full_name: repo.full_name,
                     private: repo.private,
                     default_branch: repo.default_branch,
+                    archived: repo.archived,
                 })
                 .collect(),
         })

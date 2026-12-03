@@ -50,6 +50,8 @@ pub struct GhRepo {
     pub full_name: String,
     pub private: bool,
     pub default_branch: String,
+    #[serde(default)]
+    pub archived: bool,
 }
 
 /// Commit SHA at the head of `branch`; a missing branch is 422 `branch_not_found`.

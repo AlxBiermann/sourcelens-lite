@@ -68,7 +68,7 @@ export type Repository = {
 
 export type RepositoryDetail = { repository: Repository; jobs: Job[]; skipped: { reason: string; count: number }[] };
 
-export type GhRepository = { githubId: number; fullName: string; private: boolean; defaultBranch: string; connected: boolean };
+export type GhRepository = { githubId: number; fullName: string; private: boolean; defaultBranch: string; archived: boolean; connected: boolean };
 
 export type Installation = {
   installationId: number;

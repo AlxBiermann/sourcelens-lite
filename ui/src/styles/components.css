@@ -1101,6 +1101,19 @@
   font-size: 14px;
 }
 
+.sl-picklist-heading {
+  margin: var(--space-5) 0 0;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--fg);
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.sl-picklist-archived .sl-pick-name {
+  color: var(--muted);
+}
+
 /* ── Playground ───────────────────────────────────────────────── */
 
 .sl-search {
