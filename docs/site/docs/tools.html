@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>MCP tools: SourceLens Lite docs</title>
+    <meta
+      name="description"
+      content="The seven read-only MCP tools of SourceLens Lite, their arguments, protocol details, rate limits and API key scope."
+    />
+    <link rel="icon" href="../favicon.ico" sizes="48x48" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="../fonts/archivo-latin-wdth-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="../styles.css" />
+    <script src="../theme.js"></script>
+    <script type="module" src="../site.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="rail">
+      <a class="wordmark" href="../index.html">
+        SourceLens <span class="wordmark__lite">Lite</span>
+      </a>
+      <details class="rail__pages" data-pages open>
+        <summary class="rail__pages-summary">Docs pages</summary>
+        <nav class="rail__nav" aria-label="Docs">
+          <h2 class="rail__group">Start</h2>
+          <a class="rail__link rail__link--page" href="index.html">Quick start</a>
+          <a class="rail__link rail__link--page" href="connect-agents.html">Connect agents</a>
+          <h2 class="rail__group">Use</h2>
+          <a class="rail__link rail__link--page" href="tools.html" aria-current="page">MCP tools</a>
+          <a class="rail__link rail__link--page" href="search.html">Search</a>
+          <a class="rail__link rail__link--page" href="embeddings.html">Embeddings</a>
+          <a class="rail__link rail__link--page" href="sync.html">Sync</a>
+          <a class="rail__link rail__link--page" href="members.html">Members and SSO</a>
+          <h2 class="rail__group">Host</h2>
+          <a class="rail__link rail__link--page" href="configuration.html">Configuration</a>
+          <a class="rail__link rail__link--page" href="hosting.html">Hosting</a>
+          <a class="rail__link rail__link--page" href="network.html">Network exposure</a>
+          <h2 class="rail__group">Project</h2>
+          <a class="rail__link rail__link--page" href="development.html">Development</a>
+          <a class="rail__link rail__link--page" href="limits.html">Limits</a>
+        </nav>
+      </details>
+      <div class="rail__foot">
+        <button class="theme" type="button" data-theme-toggle hidden>
+          <span class="theme__icon" aria-hidden="true"></span>
+          <span class="theme__label" data-theme-label>System theme</span>
+        </button>
+        <a class="rail__out" href="https://github.com/AlxBiermann/sourcelens-lite">GitHub</a>
+      </div>
+    </header>
+
+    <div class="docs">
+      <nav class="toc" aria-labelledby="toc-title" data-toc hidden>
+        <h2 class="toc__title" id="toc-title">On this page</h2>
+        <ol></ol>
+      </nav>
+
+      <main class="doc" id="main" tabindex="-1">
+        <h1 class="doc__title">MCP tools</h1>
+        <p class="doc__lead">
+          The seven read-only tools agents call over MCP, with their arguments, protocol details, limits and two example calls.
+        </p>
+
+        <div class="doc__body">
+          <h2 id="tools">The seven tools</h2>
+          <p>
+            All tools are read-only. Repository names are full names (<code>owner/repo</code>),
+            matched case-insensitively within what the key or token may search.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Tool</th><th>What it does</th><th>Arguments</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>list_repositories</code></td>
+                  <td>Lists the repositories the key can search, with branch, indexed commit and file count.</td>
+                  <td></td>
+                </tr>
+                <tr>
+                  <td><code>list_files</code></td>
+                  <td>Lists the directories and files directly under a path of one repository, with file counts, languages and line counts.</td>
+                  <td><code>repository</code>, optional <code>pathPrefix</code>, <code>limit</code> (1–500, default 200)</td>
+                </tr>
+                <tr>
+                  <td><code>search_code</code></td>
+                  <td>Searches by keywords, identifiers or (with embeddings) meaning. The answer says when more results exist and which <code>offset</code> continues.</td>
+                  <td><code>query</code>, optional <code>repositories</code>, <code>languages</code>, <code>pathPrefix</code>, <code>limit</code> (1–20, default 8), <code>offset</code> (0–40, default 0)</td>
+                </tr>
+                <tr>
+                  <td><code>grep_code</code></td>
+                  <td>Finds every line that contains an exact text or matches a regular expression (<code>regex: true</code>, Rust regex syntax). A search stops after 5 seconds and then says that it is incomplete.</td>
+                  <td><code>pattern</code>, optional <code>regex</code>, <code>caseSensitive</code> (default true), <code>repositories</code>, <code>languages</code>, <code>pathPrefix</code>, <code>limit</code> (1–200, default 50)</td>
+                </tr>
+                <tr>
+                  <td><code>get_code</code></td>
+                  <td>Reads a file or a line range. Without a range it returns the first 400 lines; at most 800 lines per call.</td>
+                  <td><code>startLine</code>, <code>endLine</code></td>
+                </tr>
+                <tr>
+                  <td><code>get_file_outline</code></td>
+                  <td>Lists the symbols of one file with kinds, signatures and line ranges.</td>
+                  <td></td>
+                </tr>
+                <tr>
+                  <td><code>find_symbol</code></td>
+                  <td>Finds where a function, class, type or other symbol is defined: exact names first, then prefixes, then substrings.</td>
+                  <td>Optional <code>repositories</code>, <code>kind</code>, <code>limit</code> (1–50, default 20)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h2 id="protocol">Protocol and rate limit</h2>
+          <p>
+            Stateless Streamable HTTP with JSON responses (<code>POST /mcp</code> only;
+            <code>GET</code> and <code>DELETE</code> answer 405), protocol versions
+            <code>2025-11-25</code>, <code>2025-06-18</code> and <code>2025-03-26</code>.
+          </p>
+          <p>
+            Each key, and each client connected with OAuth, may send 10 requests per second with
+            bursts of up to 20; above that the server answers 429.
+          </p>
+
+          <h2 id="grep-limit">Concurrent grep searches</h2>
+          <p>
+            At most two <code>grep_code</code> searches run at the same time on an instance. A
+            further one waits up to 2 seconds for a free slot and otherwise fails with "Other
+            exhaustive searches are running. Retry in a few seconds."
+          </p>
+
+          <h2 id="api-keys">API key scope and expiry</h2>
+          <p>
+            API keys can access all connected repositories (including ones connected later) or a
+            selected list, and expire after 30 days, 90 days, 1 year or never. A revoked key stops
+            working immediately. Members see, change and revoke only the keys they created; admins
+            manage all keys.
+          </p>
+
+          <h2 id="examples">Examples</h2>
+          <p>After you add the MCP endpoint to your agent, it can call tools like these.</p>
+
+          <h3>A <code>find_symbol</code> call</h3>
+          <figure class="code">
+            <pre class="code__pre"><code>{ "name": "find_symbol", "arguments": { "name": "getUserById" } }</code></pre>
+          </figure>
+          <p>It returns where the symbol is defined, with its signature:</p>
+          <figure class="code" data-output>
+            <pre class="code__pre"><code>1. function getUserById — acme/api src/users.ts:9-16
+   function getUserById(id: string): User | undefined</code></pre>
+          </figure>
+
+          <h3>A <code>search_code</code> call</h3>
+          <p>
+            A <code>search_code</code> call with plain words, <code>{ "query": "user id lookup" }</code>,
+            returns the matching code blocks with repository, path and line range (first of three
+            results shown):
+          </p>
+          <figure class="code" data-output>
+            <pre class="code__pre"><code>3 results for "user id lookup" (lexical)
+
+1. acme/api src/users.ts:1-16  block User, users, getUserById
+```typescript
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+}
+
+const users = new Map&lt;string, User&gt;();
+
+export function getUserById(id: string): User | undefined {
+  // Look the user up in the in-memory store.
+  const user = users.get(id);
+  if (!user) {
+    return undefined;
+  }
+  return user;
+}
+```</code></pre>
+          </figure>
+          <p>
+            Both outputs come from the test fixtures in this repository. The agent can then read
+            more of the file with <code>get_code</code>.
+          </p>
+        </div>
+
+        <nav class="pager" aria-label="Next and previous page">
+          <a class="pager__link" href="connect-agents.html">
+            <span class="pager__dir">Previous</span>Connect agents
+          </a>
+          <a class="pager__link pager__link--next" href="search.html">
+            <span class="pager__dir">Next</span>Search
+          </a>
+        </nav>
+      </main>
+    </div>
+  </body>
+</html>

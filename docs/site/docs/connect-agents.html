@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Connect agents: SourceLens Lite docs</title>
+    <meta
+      name="description"
+      content="Connect Claude Code, Cursor, VS Code and other MCP clients to the SourceLens MCP endpoint with an API key or with OAuth."
+    />
+    <link rel="icon" href="../favicon.ico" sizes="48x48" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="../fonts/archivo-latin-wdth-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="../styles.css" />
+    <script src="../theme.js"></script>
+    <script type="module" src="../site.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="rail">
+      <a class="wordmark" href="../index.html">
+        SourceLens <span class="wordmark__lite">Lite</span>
+      </a>
+      <details class="rail__pages" data-pages open>
+        <summary class="rail__pages-summary">Docs pages</summary>
+        <nav class="rail__nav" aria-label="Docs">
+          <h2 class="rail__group">Start</h2>
+          <a class="rail__link rail__link--page" href="index.html">Quick start</a>
+          <a class="rail__link rail__link--page" href="connect-agents.html" aria-current="page">Connect agents</a>
+          <h2 class="rail__group">Use</h2>
+          <a class="rail__link rail__link--page" href="tools.html">MCP tools</a>
+          <a class="rail__link rail__link--page" href="search.html">Search</a>
+          <a class="rail__link rail__link--page" href="embeddings.html">Embeddings</a>
+          <a class="rail__link rail__link--page" href="sync.html">Sync</a>
+          <a class="rail__link rail__link--page" href="members.html">Members and SSO</a>
+          <h2 class="rail__group">Host</h2>
+          <a class="rail__link rail__link--page" href="configuration.html">Configuration</a>
+          <a class="rail__link rail__link--page" href="hosting.html">Hosting</a>
+          <a class="rail__link rail__link--page" href="network.html">Network exposure</a>
+          <h2 class="rail__group">Project</h2>
+          <a class="rail__link rail__link--page" href="development.html">Development</a>
+          <a class="rail__link rail__link--page" href="limits.html">Limits</a>
+        </nav>
+      </details>
+      <div class="rail__foot">
+        <button class="theme" type="button" data-theme-toggle hidden>
+          <span class="theme__icon" aria-hidden="true"></span>
+          <span class="theme__label" data-theme-label>System theme</span>
+        </button>
+        <a class="rail__out" href="https://github.com/AlxBiermann/sourcelens-lite">GitHub</a>
+      </div>
+    </header>
+
+    <div class="docs">
+      <nav class="toc" aria-labelledby="toc-title" data-toc hidden>
+        <h2 class="toc__title" id="toc-title">On this page</h2>
+        <ol></ol>
+      </nav>
+
+      <main class="doc" id="main" tabindex="-1">
+        <h1 class="doc__title">Connect agents</h1>
+        <p class="doc__lead">
+          How to give Claude Code, Cursor, VS Code and other MCP clients the MCP URL, with an API key or through OAuth.
+        </p>
+
+        <div class="doc__body">
+          <h2 id="mcp-url">The MCP URL</h2>
+          <p>
+            The MCP URL is <code>SOURCELENS_PUBLIC_URL</code> followed by <code>/mcp</code>, for
+            example <code>https://sourcelens.example.com/mcp</code>. Agents that support OAuth need
+            only this URL (see <a href="#oauth">OAuth</a>). Otherwise every request needs the header
+            <code>Authorization: Bearer &lt;key&gt;</code>; keys start with <code>sl_</code>.
+          </p>
+
+          <h2 id="claude-code">Claude Code</h2>
+          <p>Run in a terminal:</p>
+          <figure class="code">
+            <pre class="code__pre"><code>claude mcp add --transport http sourcelens https://sourcelens.example.com/mcp --header "Authorization: Bearer sl_..."</code></pre>
+          </figure>
+
+          <h2 id="cursor">Cursor</h2>
+          <p>Other MCP clients use the same shape.</p>
+          <figure class="code">
+            <figcaption class="code__label">~/.cursor/mcp.json</figcaption>
+            <pre class="code__pre"><code>{
+  "mcpServers": {
+    "sourcelens": {
+      "url": "https://sourcelens.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer sl_..."
+      }
+    }
+  }
+}</code></pre>
+          </figure>
+
+          <h2 id="vs-code">VS Code</h2>
+          <figure class="code">
+            <figcaption class="code__label">.vscode/mcp.json</figcaption>
+            <pre class="code__pre"><code>{
+  "servers": {
+    "sourcelens": {
+      "type": "http",
+      "url": "https://sourcelens.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer sl_..."
+      }
+    }
+  }
+}</code></pre>
+          </figure>
+
+          <h2 id="check-a-key">Check a key</h2>
+          <p>To check a key from the command line:</p>
+          <figure class="code">
+            <pre class="code__pre"><code>curl -s https://sourcelens.example.com/mcp \
+  -H "Authorization: Bearer sl_..." \
+  -H "content-type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_repositories","arguments":{}}}'</code></pre>
+          </figure>
+
+          <h2 id="oauth">OAuth</h2>
+          <p>
+            SourceLens is also an OAuth 2.1 authorization server for <code>/mcp</code>, so agents
+            that support OAuth connect with the MCP URL alone. Claude Code:
+          </p>
+          <figure class="code">
+            <pre class="code__pre"><code>claude mcp add --transport http sourcelens https://sourcelens.example.com/mcp</code></pre>
+          </figure>
+          <p>Then run <code>/mcp</code> in Claude Code.</p>
+
+          <h3>How the agent connects</h3>
+          <p>
+            A request without credentials gets 401 with a <code>WWW-Authenticate</code> header that
+            points to <code>/.well-known/oauth-protected-resource/mcp</code>. The agent finds the
+            authorization server there, registers itself (<code>POST /oauth/register</code>) and
+            opens <code>/oauth/authorize</code> in the browser.
+          </p>
+          <p>
+            After you sign in, SourceLens asks whether the client may search the repositories of
+            this instance as you and names where the browser will be sent back to. "Allow" sends
+            the browser back to the agent, which exchanges the code for tokens at
+            <code>POST /oauth/token</code>.
+          </p>
+          <p>
+            If the agent's request is invalid, the page shows the error with a button back to the
+            client; SourceLens never sends the browser there on its own.
+          </p>
+
+          <h3>Tokens and clients</h3>
+          <ul>
+            <li>An OAuth token reads all connected repositories, including ones connected later.</li>
+            <li>
+              Access tokens expire after 1 hour. The agent renews them with its refresh token,
+              which expires 30 days after its last use; each refresh replaces both tokens. If a
+              refresh token that was already replaced is presented again, SourceLens revokes the
+              grant and the client must be allowed again.
+            </li>
+            <li>
+              For members who sign in with SSO, a client can renew its tokens only while the
+              member's last SSO sign-in is at most 30 days old. After that the refresh fails with
+              <code>invalid_grant</code> until the member signs in to SourceLens again; the client
+              stays allowed.
+            </li>
+            <li>
+              Settings → MCP clients shows the MCP URL and the clients connected with OAuth:
+              members see their own, admins all. "Revoke" stops a client at once.
+            </li>
+            <li>
+              API keys keep working. Members who sign in with SSO have no API keys and connect
+              agents only with OAuth.
+            </li>
+          </ul>
+        </div>
+
+        <nav class="pager" aria-label="Next and previous page">
+          <a class="pager__link" href="index.html">
+            <span class="pager__dir">Previous</span>Quick start
+          </a>
+          <a class="pager__link pager__link--next" href="tools.html">
+            <span class="pager__dir">Next</span>MCP tools
+          </a>
+        </nav>
+      </main>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Sync: SourceLens Lite docs</title>
+    <meta
+      name="description"
+      content="Index jobs are queued by the push webhook, by Sync now and Sync all, for every connected repository at each start, and on an optional cron schedule."
+    />
+    <link rel="icon" href="../favicon.ico" sizes="48x48" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="../fonts/archivo-latin-wdth-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="../styles.css" />
+    <script src="../theme.js"></script>
+    <script type="module" src="../site.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="rail">
+      <a class="wordmark" href="../index.html">
+        SourceLens <span class="wordmark__lite">Lite</span>
+      </a>
+      <details class="rail__pages" data-pages open>
+        <summary class="rail__pages-summary">Docs pages</summary>
+        <nav class="rail__nav" aria-label="Docs">
+          <h2 class="rail__group">Start</h2>
+          <a class="rail__link rail__link--page" href="index.html">Quick start</a>
+          <a class="rail__link rail__link--page" href="connect-agents.html">Connect agents</a>
+          <h2 class="rail__group">Use</h2>
+          <a class="rail__link rail__link--page" href="tools.html">MCP tools</a>
+          <a class="rail__link rail__link--page" href="search.html">Search</a>
+          <a class="rail__link rail__link--page" href="embeddings.html">Embeddings</a>
+          <a class="rail__link rail__link--page" href="sync.html" aria-current="page">Sync</a>
+          <a class="rail__link rail__link--page" href="members.html">Members and SSO</a>
+          <h2 class="rail__group">Host</h2>
+          <a class="rail__link rail__link--page" href="configuration.html">Configuration</a>
+          <a class="rail__link rail__link--page" href="hosting.html">Hosting</a>
+          <a class="rail__link rail__link--page" href="network.html">Network exposure</a>
+          <h2 class="rail__group">Project</h2>
+          <a class="rail__link rail__link--page" href="development.html">Development</a>
+          <a class="rail__link rail__link--page" href="limits.html">Limits</a>
+        </nav>
+      </details>
+      <div class="rail__foot">
+        <button class="theme" type="button" data-theme-toggle hidden>
+          <span class="theme__icon" aria-hidden="true"></span>
+          <span class="theme__label" data-theme-label>System theme</span>
+        </button>
+        <a class="rail__out" href="https://github.com/AlxBiermann/sourcelens-lite">GitHub</a>
+      </div>
+    </header>
+
+    <div class="docs">
+      <nav class="toc" aria-labelledby="toc-title" data-toc hidden>
+        <h2 class="toc__title" id="toc-title">On this page</h2>
+        <ol></ol>
+      </nav>
+
+      <main class="doc" id="main" tabindex="-1">
+        <h1 class="doc__title">Sync</h1>
+        <p class="doc__lead">
+          What queues index jobs, how disconnected repositories reconnect, what "Rebuild index" does, and how the automatic sync schedule works.
+        </p>
+
+        <div class="doc__body">
+          <h2 id="queued-jobs">What queues index jobs</h2>
+          <p>Besides the <code>push</code> webhook, index jobs are queued:</p>
+          <ul>
+            <li>by "Sync now" on a repository,</li>
+            <li>
+              by "Sync all" on "Repositories" (every connected repository; disconnected ones are
+              skipped),
+            </li>
+            <li>and, for every connected repository, at each start.</li>
+          </ul>
+          <p>Every signed-in user can sync.</p>
+
+          <h2 id="disconnected">Disconnected repositories</h2>
+          <p>
+            A repository that lost its GitHub access is shown as disconnected and offers "Check
+            access" instead of "Sync now": SourceLens asks GitHub whether the app can read the
+            repository again and, if so, reconnects it and queues a sync.
+          </p>
+
+          <h2 id="rebuild">Rebuild index</h2>
+          <p>"Rebuild index" downloads every file again and asks for confirmation first.</p>
+
+          <h2 id="schedule">Schedule</h2>
+          <p>
+            Under Settings → Sync an admin can also sync all repositories automatically. The
+            schedule is a cron expression with five fields (minute hour day-of-month month
+            day-of-week) in UTC, for example <code>*/15 * * * *</code> or
+            <code>0 2 * * *</code>; the page shows it in words with the next run.
+          </p>
+          <ul>
+            <li>
+              Runs missed while SourceLens was down are not caught up; the jobs queued at start
+              cover them.
+            </li>
+            <li>
+              Like those, a scheduled job that finds nothing changed leaves no entry in the
+              repository's activity.
+            </li>
+            <li>
+              A scheduled run leaves a sync that is already queued for a repository as it is.
+            </li>
+          </ul>
+        </div>
+
+        <nav class="pager" aria-label="Next and previous page">
+          <a class="pager__link" href="embeddings.html">
+            <span class="pager__dir">Previous</span>Embeddings
+          </a>
+          <a class="pager__link pager__link--next" href="members.html">
+            <span class="pager__dir">Next</span>Members and SSO
+          </a>
+        </nav>
+      </main>
+    </div>
+  </body>
+</html>

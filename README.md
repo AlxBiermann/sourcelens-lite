@@ -2,11 +2,13 @@
 
 SourceLens Lite indexes the GitHub repositories you choose and lets coding agents search them over MCP, without a local checkout.
 
+Website and docs: <https://alxbiermann.github.io/sourcelens-lite/>
+
 - Your agent (Claude Code, Cursor, VS Code or any other MCP client) can search code, find where a symbol is defined and read files in repositories that are not on your machine: other services, shared libraries, the rest of the organisation.
 - The index follows one branch per repository. A push to that branch re-indexes only the files that changed.
 - It runs as one container with one SQLite file. A web UI handles setup, repositories, members, API keys and a search playground.
 
-![Repository list](docs/screenshots/repositories.png)
+![Repository list](docs/site/img/repositories.png)
 
 ## What an agent gets
 
@@ -51,7 +53,7 @@ export function getUserById(id: string): User | undefined {
 
 Both outputs come from the test fixtures in this repository. The agent can then read more of the file with `get_code`.
 
-![Search playground](docs/screenshots/playground.png)
+![Search playground](docs/site/img/playground.png)
 
 ## How it works
 

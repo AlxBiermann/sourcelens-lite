@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Limits: SourceLens Lite docs</title>
+    <meta
+      name="description"
+      content="What SourceLens Lite does not do, and the license it is released under."
+    />
+    <link rel="icon" href="../favicon.ico" sizes="48x48" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="../fonts/archivo-latin-wdth-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="../styles.css" />
+    <script src="../theme.js"></script>
+    <script type="module" src="../site.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="rail">
+      <a class="wordmark" href="../index.html">
+        SourceLens <span class="wordmark__lite">Lite</span>
+      </a>
+      <details class="rail__pages" data-pages open>
+        <summary class="rail__pages-summary">Docs pages</summary>
+        <nav class="rail__nav" aria-label="Docs">
+          <h2 class="rail__group">Start</h2>
+          <a class="rail__link rail__link--page" href="index.html">Quick start</a>
+          <a class="rail__link rail__link--page" href="connect-agents.html">Connect agents</a>
+          <h2 class="rail__group">Use</h2>
+          <a class="rail__link rail__link--page" href="tools.html">MCP tools</a>
+          <a class="rail__link rail__link--page" href="search.html">Search</a>
+          <a class="rail__link rail__link--page" href="embeddings.html">Embeddings</a>
+          <a class="rail__link rail__link--page" href="sync.html">Sync</a>
+          <a class="rail__link rail__link--page" href="members.html">Members and SSO</a>
+          <h2 class="rail__group">Host</h2>
+          <a class="rail__link rail__link--page" href="configuration.html">Configuration</a>
+          <a class="rail__link rail__link--page" href="hosting.html">Hosting</a>
+          <a class="rail__link rail__link--page" href="network.html">Network exposure</a>
+          <h2 class="rail__group">Project</h2>
+          <a class="rail__link rail__link--page" href="development.html">Development</a>
+          <a class="rail__link rail__link--page" href="limits.html" aria-current="page">Limits</a>
+        </nav>
+      </details>
+      <div class="rail__foot">
+        <button class="theme" type="button" data-theme-toggle hidden>
+          <span class="theme__icon" aria-hidden="true"></span>
+          <span class="theme__label" data-theme-label>System theme</span>
+        </button>
+        <a class="rail__out" href="https://github.com/AlxBiermann/sourcelens-lite">GitHub</a>
+      </div>
+    </header>
+
+    <div class="docs">
+      <nav class="toc" aria-labelledby="toc-title" data-toc hidden>
+        <h2 class="toc__title" id="toc-title">On this page</h2>
+        <ol></ol>
+      </nav>
+
+      <main class="doc" id="main" tabindex="-1">
+        <h1 class="doc__title">Limits</h1>
+        <p class="doc__lead">
+          What SourceLens Lite does not do in this early version, and the license it is released under.
+        </p>
+
+        <div class="doc__body">
+          <h2 id="limits">Limits</h2>
+          <ul>
+            <li>GitHub only (github.com). No GitLab, Bitbucket or GitHub Enterprise Server.</li>
+            <li>Read-only. SourceLens never writes to GitHub, and the MCP tools only read the index.</li>
+            <li>One branch per repository.</li>
+            <li>
+              Indexing on push needs GitHub to reach <code>POST /webhooks/github</code>. Without
+              that, use "Sync now", "Sync all" or a sync schedule (cron, at most once a minute).
+            </li>
+            <li>
+              Failed index jobs are not retried automatically. The next push, the next scheduled
+              sync, a restart or "Sync now" runs the job again. The repository's activity shows the
+              error; for an internal error it reads "Internal error: " followed by the cause.
+            </li>
+            <li>
+              Members share access: every member can search all connected repositories, and an
+              OAuth token for MCP reads all of them. Only admins manage members and settings.
+            </li>
+            <li>
+              SSO with one OpenID Connect provider that offers discovery and a client secret. Plain
+              OAuth 2 providers without OpenID Connect are not supported.
+            </li>
+            <li>Embeddings only through the OpenAI-compatible <code>/embeddings</code> API.</li>
+            <li>Early version (0.1.0). Expect changes.</li>
+          </ul>
+
+          <h2 id="license">License</h2>
+          <p>
+            Apache License 2.0. See
+            <a href="https://github.com/AlxBiermann/sourcelens-lite/blob/main/LICENSE">LICENSE</a>.
+          </p>
+        </div>
+
+        <nav class="pager" aria-label="Next and previous page">
+          <a class="pager__link" href="development.html">
+            <span class="pager__dir">Previous</span>Development
+          </a>
+        </nav>
+      </main>
+    </div>
+  </body>
+</html>

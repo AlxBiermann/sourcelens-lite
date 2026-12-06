@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Development: SourceLens Lite docs</title>
+    <meta
+      name="description"
+      content="Build SourceLens Lite from source, run the tests and lints, develop the UI with hot reload and use dev mode."
+    />
+    <link rel="icon" href="../favicon.ico" sizes="48x48" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="../fonts/archivo-latin-wdth-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="../styles.css" />
+    <script src="../theme.js"></script>
+    <script type="module" src="../site.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="rail">
+      <a class="wordmark" href="../index.html">
+        SourceLens <span class="wordmark__lite">Lite</span>
+      </a>
+      <details class="rail__pages" data-pages open>
+        <summary class="rail__pages-summary">Docs pages</summary>
+        <nav class="rail__nav" aria-label="Docs">
+          <h2 class="rail__group">Start</h2>
+          <a class="rail__link rail__link--page" href="index.html">Quick start</a>
+          <a class="rail__link rail__link--page" href="connect-agents.html">Connect agents</a>
+          <h2 class="rail__group">Use</h2>
+          <a class="rail__link rail__link--page" href="tools.html">MCP tools</a>
+          <a class="rail__link rail__link--page" href="search.html">Search</a>
+          <a class="rail__link rail__link--page" href="embeddings.html">Embeddings</a>
+          <a class="rail__link rail__link--page" href="sync.html">Sync</a>
+          <a class="rail__link rail__link--page" href="members.html">Members and SSO</a>
+          <h2 class="rail__group">Host</h2>
+          <a class="rail__link rail__link--page" href="configuration.html">Configuration</a>
+          <a class="rail__link rail__link--page" href="hosting.html">Hosting</a>
+          <a class="rail__link rail__link--page" href="network.html">Network exposure</a>
+          <h2 class="rail__group">Project</h2>
+          <a class="rail__link rail__link--page" href="development.html" aria-current="page">Development</a>
+          <a class="rail__link rail__link--page" href="limits.html">Limits</a>
+        </nav>
+      </details>
+      <div class="rail__foot">
+        <button class="theme" type="button" data-theme-toggle hidden>
+          <span class="theme__icon" aria-hidden="true"></span>
+          <span class="theme__label" data-theme-label>System theme</span>
+        </button>
+        <a class="rail__out" href="https://github.com/AlxBiermann/sourcelens-lite">GitHub</a>
+      </div>
+    </header>
+
+    <div class="docs">
+      <nav class="toc" aria-labelledby="toc-title" data-toc hidden>
+        <h2 class="toc__title" id="toc-title">On this page</h2>
+        <ol></ol>
+      </nav>
+
+      <main class="doc" id="main" tabindex="-1">
+        <h1 class="doc__title">Development</h1>
+        <p class="doc__lead">
+          How to build SourceLens from source, run the tests and lints, develop the UI with hot
+          reload and try every screen in dev mode.
+        </p>
+
+        <div class="doc__body">
+          <h2 id="prerequisites">Prerequisites</h2>
+          <p>
+            The Rust toolchain pinned in <code>rust-toolchain.toml</code> (1.96.1 with clippy and
+            rustfmt, for example via <code>rustup</code>) and Node.js 26.
+          </p>
+
+          <h2 id="build">Build from source</h2>
+          <p>
+            Build the UI first; the binary embeds <code>ui/dist</code> at compile time (without it,
+            the server answers web pages with "UI not built"):
+          </p>
+          <figure class="code">
+            <pre class="code__pre"><code>npm --prefix ui ci
+npm --prefix ui run build
+cp .env.example .env    # then edit SOURCELENS_PUBLIC_URL if needed
+cargo run --release</code></pre>
+          </figure>
+
+          <h2 id="tests">Tests and lints</h2>
+          <figure class="code">
+            <pre class="code__pre"><code>cargo test
+cargo fmt --all --check
+cargo clippy --all-targets -- -D warnings</code></pre>
+          </figure>
+
+          <h2 id="ui-development">UI development with hot reload</h2>
+          <p>
+            The Vite dev server runs on <code>http://127.0.0.1:5173</code> and proxies
+            <code>/api</code>, <code>/auth</code>, <code>/mcp</code>, <code>/webhooks</code>,
+            <code>/.well-known</code>, <code>/oauth/register</code> and
+            <code>/oauth/token</code> to the server on <code>http://127.0.0.1:3000</code>. The
+            server accepts state-changing API calls only from its own origin or
+            <code>SOURCELENS_DEV_ORIGIN</code>:
+          </p>
+          <figure class="code">
+            <pre class="code__pre"><code># terminal 1
+SOURCELENS_PUBLIC_URL=http://127.0.0.1:3000 SOURCELENS_DEV_ORIGIN=http://127.0.0.1:5173 cargo run
+
+# terminal 2
+npm --prefix ui run dev</code></pre>
+          </figure>
+          <p>
+            Use <code>127.0.0.1</code> (not <code>localhost</code>) in
+            <code>SOURCELENS_PUBLIC_URL</code> so the session cookie set after sign-in is also sent
+            to the dev server; cookies do not depend on the port. The GitHub App's callback URL
+            must use the same host.
+          </p>
+
+          <h2 id="dev-mode">Dev mode</h2>
+          <p>Dev mode shows every screen without a GitHub App and without GitHub or SSO sign-in:</p>
+          <figure class="code">
+            <pre class="code__pre"><code>SOURCELENS_DEV_MODE=1 SOURCELENS_PUBLIC_URL=http://localhost:3000 SOURCELENS_DATA_DIR=./data/dev cargo run</code></pre>
+          </figure>
+          <p>
+            Then open <code>http://localhost:3000/login</code>. The setup is skipped, and the
+            sign-in page offers "Sign in as admin" and "Sign in as SSO member" (the dev accounts
+            <code>dev-admin@example.com</code> and <code>dev-member@example.com</code>).
+          </p>
+          <p>On an empty database, dev mode adds demo data:</p>
+          <ul>
+            <li>members in every state (two of them awaiting approval)</li>
+            <li>
+              the repositories <code>acme/api</code> and <code>acme/web</code> with a small index to
+              search in the Playground
+            </li>
+            <li><code>acme/legacy</code> without GitHub access</li>
+            <li>finished jobs</li>
+            <li>two MCP clients and an API key</li>
+          </ul>
+          <p>A database that already has users only gets the two dev accounts.</p>
+
+          <h3>Limits of dev mode</h3>
+          <ul>
+            <li>
+              Without a GitHub App, adding, syncing and changing the branch of repositories fail
+              with "The GitHub App is not configured yet."; after "Sync now" a demo repository
+              shows "Failed" (its index stays searchable).
+            </li>
+            <li>No startup jobs are queued in dev mode.</li>
+            <li>Embeddings work only when configured under Settings → Embeddings.</li>
+            <li>
+              To combine dev mode with the Vite dev server, add
+              <code>SOURCELENS_DEV_ORIGIN</code> as above and use <code>127.0.0.1</code> in
+              <code>SOURCELENS_PUBLIC_URL</code>.
+            </li>
+          </ul>
+
+          <p class="note note--warning">
+            Anyone who can reach a dev-mode server can sign in as admin. SourceLens therefore
+            starts in dev mode only when <code>SOURCELENS_PUBLIC_URL</code> points to this computer
+            (<code>localhost</code>, <code>127.0.0.1</code> or <code>[::1]</code>) and
+            <code>SOURCELENS_BIND</code> is a loopback address (the default becomes
+            <code>127.0.0.1:3000</code>; <code>0.0.0.0</code> is refused, so change the
+            <code>SOURCELENS_BIND</code> line of a <code>.env</code> copied from
+            <code>.env.example</code>). Never use it for a real instance or on a real instance's
+            data directory.
+          </p>
+        </div>
+
+        <nav class="pager" aria-label="Next and previous page">
+          <a class="pager__link" href="network.html">
+            <span class="pager__dir">Previous</span>Network exposure
+          </a>
+          <a class="pager__link pager__link--next" href="limits.html">
+            <span class="pager__dir">Next</span>Limits
+          </a>
+        </nav>
+      </main>
+    </div>
+  </body>
+</html>

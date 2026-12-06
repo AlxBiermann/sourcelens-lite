@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>SourceLens Lite: code search for coding agents, over MCP</title>
+    <meta
+      name="description"
+      content="SourceLens Lite indexes the GitHub repositories you choose and lets coding agents search them over MCP, without a local checkout. One container, one SQLite file."
+    />
+    <link rel="icon" href="favicon.ico" sizes="48x48" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="fonts/archivo-latin-wdth-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="fonts/commit-mono-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="theme.js"></script>
+    <script type="module" src="site.js"></script>
+    <script type="module" src="hero.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="rail">
+      <a class="wordmark" href="index.html">
+        SourceLens <span class="wordmark__lite">Lite</span>
+      </a>
+      <nav class="rail__nav" aria-label="Main" data-spy>
+        <a class="rail__link" href="#top">Overview</a>
+        <a class="rail__link" href="#tools">Tools</a>
+        <a class="rail__link" href="#how">How it works</a>
+        <a class="rail__link" href="#quick-start">Quick start</a>
+        <a class="rail__link" href="#limits">Limits</a>
+        <a class="rail__link" href="docs/index.html">Docs</a>
+      </nav>
+      <div class="rail__foot">
+        <button class="theme" type="button" data-theme-toggle hidden>
+          <span class="theme__icon" aria-hidden="true"></span>
+          <span class="theme__label" data-theme-label>System theme</span>
+        </button>
+        <a class="rail__out" href="https://github.com/AlxBiermann/sourcelens-lite">GitHub</a>
+      </div>
+    </header>
+
+    <main class="page" id="main" tabindex="-1">
+      <section class="hero" id="top" aria-labelledby="hero-title" data-hero>
+        <div class="hero__words" data-words>
+          <h1 class="hero__title" id="hero-title">Your agent can search code it never cloned.</h1>
+          <p class="hero__lead">
+            SourceLens Lite indexes the GitHub repositories you choose and serves them to coding
+            agents over MCP. Your agent searches code, finds where a symbol is defined and reads
+            files, without a local checkout.
+          </p>
+          <p class="hero__actions">
+            <a class="button button--primary" href="#quick-start">Start it with Docker</a>
+            <a class="button button--secondary" href="docs/index.html">Read the docs</a>
+          </p>
+          <button class="pause" type="button" data-pause aria-pressed="false" hidden>
+            <span class="pause__icon" aria-hidden="true"></span>
+            <span data-pause-label>Pause animation</span>
+          </button>
+        </div>
+
+        <div class="agent ink" aria-hidden="true">
+          <p class="agent__who">Your agent calls</p>
+          <pre
+            class="agent__call"
+          >{ "name": "<span class="agent__tool" data-tool>search_code</span>",
+  "arguments": { "<span data-key>query</span>": "<span class="agent__arg" data-arg>retry backoff</span><span class="agent__caret" data-caret hidden></span>" } }</pre>
+          <p class="agent__who">SourceLens answers</p>
+          <div class="agent__answer" data-answer>
+            <span class="agent__line" data-on>2 results for "<mark>retry</mark> <mark>backoff</mark>" (lexical)</span>
+            <span class="agent__line" data-on></span>
+            <span class="agent__line" data-on>1. acme/web src/api/client.ts:25-37  function <mark>retry</mark>With<mark>Backoff</mark></span>
+            <span class="agent__line agent__line--code" data-on>```typescript</span>
+            <span class="agent__line agent__line--code" data-on>export async function <mark>retry</mark>With<mark>Backoff</mark>&lt;T&gt;(request: () =&gt; Promise&lt;T&gt;,</span>
+            <span class="agent__line agent__line--code" data-on>  let lastError: unknown;</span>
+            <span class="agent__line agent__line--code" data-on>  for (let attempt = 0; attempt &lt; attempts; attempt++) {</span>
+            <span class="agent__line agent__line--code" data-on>    try {</span>
+            <span class="agent__line agent__line--code" data-on>      return await request();</span>
+          </div>
+        </div>
+
+        <figure class="stage" data-stage>
+          <figcaption class="visually-hidden">
+            Animation, 19 seconds, repeating. A wall of grey source text shows files from two
+            repositories, acme/api and acme/web, in columns with their line numbers. Beside the
+            headline a black block shows what an agent sends to SourceLens and what it gets back.
+            Three calls follow one another. search_code with the query "retry backoff": every
+            occurrence of the two words on the wall is marked in yellow, the function
+            retryWithBackoff in acme/web turns from grey to black, and the answer names it with
+            path and lines 25 to 37. find_symbol with the name "Invoice": the answer lists the
+            struct and its impl in acme/api and a type of the same name in acme/web.
+            grep_code with the pattern "customer_id": the answer lists four matching lines in two
+            files. A round lens lights the text around each answer; it follows the pointer while
+            the pointer is over the wall.
+          </figcaption>
+          <canvas class="wall" aria-hidden="true"></canvas>
+        </figure>
+      </section>
+
+      <section class="section" id="tools" aria-labelledby="tools-title">
+        <div class="section__inner">
+          <div class="section__head">
+            <h2 class="section__title" id="tools-title">Seven tools, all read-only</h2>
+            <p class="section__lead">
+              After you add the MCP endpoint, your agent can call these. A key or token reaches
+              only the repositories it may search.
+            </p>
+          </div>
+          <ul class="ledger">
+            <li class="ledger__row">
+              <code class="ledger__name">search_code</code>
+              <p class="ledger__what">
+                Searches by keywords, identifiers or, with embeddings, meaning.
+              </p>
+              <code class="ledger__args">query, repositories, languages, pathPrefix, limit, offset</code>
+            </li>
+            <li class="ledger__row">
+              <code class="ledger__name">find_symbol</code>
+              <p class="ledger__what">
+                Finds where a function, class, type or other symbol is defined: exact names first,
+                then prefixes, then substrings.
+              </p>
+              <code class="ledger__args">name, repositories, kind, limit</code>
+            </li>
+            <li class="ledger__row">
+              <code class="ledger__name">grep_code</code>
+              <p class="ledger__what">
+                Finds every line that contains an exact text or matches a regular expression.
+              </p>
+              <code class="ledger__args">pattern, regex, caseSensitive, repositories, languages, pathPrefix, limit</code>
+            </li>
+            <li class="ledger__row">
+              <code class="ledger__name">get_code</code>
+              <p class="ledger__what">Reads a file or a line range, at most 800 lines per call.</p>
+              <code class="ledger__args">startLine, endLine</code>
+            </li>
+            <li class="ledger__row">
+              <code class="ledger__name">get_file_outline</code>
+              <p class="ledger__what">
+                Lists the symbols of one file with kinds, signatures and line ranges.
+              </p>
+            </li>
+            <li class="ledger__row">
+              <code class="ledger__name">list_files</code>
+              <p class="ledger__what">
+                Lists the directories and files directly under a path of one repository, with file
+                counts, languages and line counts.
+              </p>
+              <code class="ledger__args">repository, pathPrefix, limit</code>
+            </li>
+            <li class="ledger__row">
+              <code class="ledger__name">list_repositories</code>
+              <p class="ledger__what">
+                Lists the repositories the key can search, with branch, indexed commit and file
+                count.
+              </p>
+            </li>
+          </ul>
+          <p class="section__more">
+            <a class="link" href="docs/tools.html">Arguments, limits and protocol details</a>
+          </p>
+        </div>
+      </section>
+
+      <section class="section" id="how" aria-labelledby="how-title">
+        <div class="section__inner">
+          <div class="section__head">
+            <h2 class="section__title" id="how-title">From a push to an answer</h2>
+            <p class="section__lead">
+              One binary with the web UI embedded, one SQLite database, no other services.
+            </p>
+          </div>
+
+          <pre class="ascii ascii--wide" aria-hidden="true">
+github.com                   SourceLens Lite                           your agent
++--------------+             +---------------------------+             +----------------+
+| acme/api     |    push     | chunks    tree-sitter     |  tool call  | Claude Code    |
+| acme/web     | ----------> | symbols   definitions     | <---------- | Cursor         |
+| acme/mobile  |    fetch    | text      full-text index |   answer    | VS Code        |
+| ...          | <---------- | vectors   optional        | ----------> | any MCP client |
++--------------+             +---------------------------+             +----------------+
+read-only                    one container, one SQLite file            POST /mcp</pre>
+          <pre class="ascii ascii--tall" aria-hidden="true">
+github.com
++---------------------------+
+| acme/api   acme/web   ... |
++---------------------------+
+      |  push       ^
+      v             |  fetch
+SourceLens Lite
++---------------------------+
+| chunks    tree-sitter     |
+| symbols   definitions     |
+| text      full-text index |
+| vectors   optional        |
++---------------------------+
+      ^  tool call  |
+      |             v  answer
+your agent
++---------------------------+
+| Claude Code, Cursor,      |
+| VS Code, any MCP client   |
++---------------------------+</pre>
+
+          <ol class="steps">
+            <li class="steps__item">
+              <h3 class="steps__title">GitHub App</h3>
+              <p class="steps__text">
+                SourceLens creates a GitHub App for you, or uses one you provide, with read-only
+                access (<code>Contents: read</code>, <code>Metadata: read</code>). You install it
+                on the repositories it may read.
+              </p>
+            </li>
+            <li class="steps__item">
+              <h3 class="steps__title">Index</h3>
+              <p class="steps__text">
+                For each connected repository SourceLens indexes one branch. Tree-sitter splits
+                files into chunks along functions, classes and methods; definitions go into a
+                symbol table; everything goes into a full-text index. A push to that branch
+                re-indexes only the files that changed.
+              </p>
+            </li>
+            <li class="steps__item">
+              <h3 class="steps__title">
+                Embeddings <span class="steps__aside">optional</span>
+              </h3>
+              <p class="steps__text">
+                With an OpenAI-compatible embeddings endpoint, for example OpenAI, Ollama or LM
+                Studio, chunks are also embedded and search adds results by meaning.
+              </p>
+            </li>
+            <li class="steps__item">
+              <h3 class="steps__title">MCP</h3>
+              <p class="steps__text">
+                A read-only endpoint at <code>/mcp</code> answers agents. Each request needs an API
+                key created in the UI, or an OAuth access token that the agent obtains after you
+                allow it in the browser.
+              </p>
+            </li>
+          </ol>
+
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th scope="col">How a file is indexed</th>
+                  <th scope="col">Languages</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Chunks along declarations, with symbols</td>
+                  <td>
+                    C, C++, C#, Go, Java, JavaScript, Kotlin, PHP, Python, Ruby, Rust, Scala,
+                    TypeScript including TSX
+                  </td>
+                </tr>
+                <tr>
+                  <td>Sections, with headings as symbols</td>
+                  <td>Markdown</td>
+                </tr>
+                <tr>
+                  <td>Text, in line windows</td>
+                  <td>
+                    Every other text file, for example YAML, JSON, SQL, shell, Terraform,
+                    Dockerfiles
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="section__more">
+            <a class="link" href="docs/search.html">How search ranks results and what is not indexed</a>
+          </p>
+        </div>
+      </section>
+
+      <section class="band ink" id="quick-start" aria-labelledby="quick-title">
+        <div class="band__grid">
+          <div class="section__head band__head">
+            <h2 class="section__title" id="quick-title">Start it with Docker</h2>
+            <p class="section__lead">
+              One container, then seven steps in the browser. Your data stays in one volume.
+            </p>
+          </div>
+
+          <div class="run">
+            <figure class="code">
+              <pre class="code__pre"><code>docker run -d --name sourcelens \
+  -p 3000:3000 \
+  -e SOURCELENS_PUBLIC_URL=http://localhost:3000 \
+  -v sourcelens-data:/data \
+  ghcr.io/alxbiermann/sourcelens-lite:latest
+
+docker logs sourcelens</code></pre>
+            </figure>
+            <p class="run__note">
+              The log prints a setup token and the address of the setup page. GitHub cannot deliver
+              webhooks to <code>localhost</code>, so there you index new commits with "Sync now" or
+              a schedule.
+            </p>
+            <figure class="code">
+              <figcaption class="code__label">Claude Code, signing in with OAuth</figcaption>
+              <pre class="code__pre"><code>claude mcp add --transport http sourcelens http://localhost:3000/mcp</code></pre>
+            </figure>
+            <p class="section__more">
+              <a class="link" href="docs/connect-agents.html">Cursor, VS Code and API keys</a>
+            </p>
+          </div>
+
+          <div class="run">
+            <ol class="firsts">
+              <li class="firsts__item">
+                <p><strong>Open <code>/setup</code></strong> and paste the setup token.</p>
+              </li>
+              <li class="firsts__item">
+                <p>
+                  <strong>Create the GitHub App.</strong> GitHub shows the app it is about to
+                  create; you confirm it.
+                </p>
+              </li>
+              <li class="firsts__item">
+                <p><strong>Install it</strong> on the repositories SourceLens may read.</p>
+              </li>
+              <li class="firsts__item">
+                <p>
+                  <strong>Sign in with GitHub.</strong> The first person who signs in with the
+                  setup token becomes the admin.
+                </p>
+              </li>
+              <li class="firsts__item">
+                <p><strong>Connect repositories.</strong> Indexing starts at once.</p>
+              </li>
+              <li class="firsts__item">
+                <p>
+                  <strong>Create an API key.</strong> Agents that support OAuth need no key.
+                </p>
+              </li>
+              <li class="firsts__item">
+                <p>
+                  <strong>Configure your agent.</strong> The dialog shows ready-to-paste
+                  configuration with the real key filled in.
+                </p>
+              </li>
+            </ol>
+            <p class="section__more">
+              <a class="link" href="docs/index.html">The quick start in full</a>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="ui" aria-labelledby="ui-title">
+        <div class="section__inner">
+          <div class="section__head">
+            <h2 class="section__title" id="ui-title">A web UI for the rest</h2>
+            <p class="section__lead">
+              Setup, repositories, members, API keys and a search playground.
+            </p>
+          </div>
+          <div class="shots">
+            <figure class="shot">
+              <img
+                class="shot__img"
+                src="img/repositories.png"
+                width="1800"
+                height="1125"
+                loading="lazy"
+                alt="The Repositories page of SourceLens: three repositories in rows, each with its state, branch, indexed commit, file count and a Sync now button."
+              />
+              <figcaption class="shot__caption">
+                Repositories: the state of each index, the branch and the indexed commit.
+              </figcaption>
+            </figure>
+            <figure class="shot">
+              <img
+                class="shot__img"
+                src="img/playground.png"
+                width="1800"
+                height="1125"
+                loading="lazy"
+                alt="The Playground page of SourceLens: a search for user id lookup with filters for repository, language and path, and the first result shown as a block of code with its repository, path and line range."
+              />
+              <figcaption class="shot__caption">
+                Playground: the search your agent runs, with filters for repository, language and
+                path.
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="limits" aria-labelledby="limits-title">
+        <div class="section__inner">
+          <div class="section__head">
+            <h2 class="section__title" id="limits-title">What it does not do</h2>
+          </div>
+          <ul class="limits">
+            <li class="limits__item">
+              <strong>GitHub only</strong>
+              github.com. No GitLab, Bitbucket or GitHub Enterprise Server.
+            </li>
+            <li class="limits__item">
+              <strong>Read-only</strong>
+              SourceLens never writes to GitHub, and the MCP tools only read the index.
+            </li>
+            <li class="limits__item">
+              <strong>One branch per repository</strong>
+              The default branch unless you pick another.
+            </li>
+            <li class="limits__item">
+              <strong>Members share access</strong>
+              Every member can search all connected repositories. Run separate instances for groups
+              that must not see each other's code.
+            </li>
+            <li class="limits__item">
+              <strong>Indexing on push needs a webhook</strong>
+              GitHub must reach <code>POST /webhooks/github</code>. Without that, use "Sync now",
+              "Sync all" or a sync schedule.
+            </li>
+            <li class="limits__item">
+              <strong>No automatic retries</strong>
+              A failed index job runs again with the next push, the next scheduled sync, a restart
+              or "Sync now".
+            </li>
+            <li class="limits__item">
+              <strong>One SSO provider</strong>
+              OpenID Connect with discovery and a client secret.
+            </li>
+            <li class="limits__item">
+              <strong>Early version</strong>
+              0.1.0. Expect changes.
+            </li>
+          </ul>
+          <p class="section__more">
+            <a class="link" href="docs/limits.html">All limits</a>
+          </p>
+        </div>
+      </section>
+
+      <footer class="foot">
+        <p>SourceLens Lite 0.1.0. Apache License 2.0.</p>
+        <p class="foot__links">
+          <a class="link" href="docs/index.html">Docs</a>
+          <a class="link" href="https://github.com/AlxBiermann/sourcelens-lite">GitHub</a>
+          <a class="link" href="https://github.com/AlxBiermann/sourcelens-lite/blob/main/LICENSE">License</a>
+        </p>
+      </footer>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Hosting: SourceLens Lite docs</title>
+    <meta
+      name="description"
+      content="Run SourceLens Lite in production with Docker Compose behind Caddy or on Coolify, and upgrade and back up its data volume."
+    />
+    <link rel="icon" href="../favicon.ico" sizes="48x48" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="../fonts/archivo-latin-wdth-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="../styles.css" />
+    <script src="../theme.js"></script>
+    <script type="module" src="../site.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="rail">
+      <a class="wordmark" href="../index.html">
+        SourceLens <span class="wordmark__lite">Lite</span>
+      </a>
+      <details class="rail__pages" data-pages open>
+        <summary class="rail__pages-summary">Docs pages</summary>
+        <nav class="rail__nav" aria-label="Docs">
+          <h2 class="rail__group">Start</h2>
+          <a class="rail__link rail__link--page" href="index.html">Quick start</a>
+          <a class="rail__link rail__link--page" href="connect-agents.html">Connect agents</a>
+          <h2 class="rail__group">Use</h2>
+          <a class="rail__link rail__link--page" href="tools.html">MCP tools</a>
+          <a class="rail__link rail__link--page" href="search.html">Search</a>
+          <a class="rail__link rail__link--page" href="embeddings.html">Embeddings</a>
+          <a class="rail__link rail__link--page" href="sync.html">Sync</a>
+          <a class="rail__link rail__link--page" href="members.html">Members and SSO</a>
+          <h2 class="rail__group">Host</h2>
+          <a class="rail__link rail__link--page" href="configuration.html">Configuration</a>
+          <a class="rail__link rail__link--page" href="hosting.html" aria-current="page">Hosting</a>
+          <a class="rail__link rail__link--page" href="network.html">Network exposure</a>
+          <h2 class="rail__group">Project</h2>
+          <a class="rail__link rail__link--page" href="development.html">Development</a>
+          <a class="rail__link rail__link--page" href="limits.html">Limits</a>
+        </nav>
+      </details>
+      <div class="rail__foot">
+        <button class="theme" type="button" data-theme-toggle hidden>
+          <span class="theme__icon" aria-hidden="true"></span>
+          <span class="theme__label" data-theme-label>System theme</span>
+        </button>
+        <a class="rail__out" href="https://github.com/AlxBiermann/sourcelens-lite">GitHub</a>
+      </div>
+    </header>
+
+    <div class="docs">
+      <nav class="toc" aria-labelledby="toc-title" data-toc hidden>
+        <h2 class="toc__title" id="toc-title">On this page</h2>
+        <ol></ol>
+      </nav>
+
+      <main class="doc" id="main" tabindex="-1">
+        <h1 class="doc__title">Hosting</h1>
+        <p class="doc__lead">
+          What a production setup needs, how to run it with Docker Compose behind Caddy or on Coolify, and how to upgrade and back it up.
+        </p>
+
+        <div class="doc__body">
+          <h2 id="requirements">Requirements</h2>
+          <p>A production setup needs:</p>
+          <ul>
+            <li>
+              <strong>A URL that your users' browsers can open.</strong> Set
+              <code>SOURCELENS_PUBLIC_URL</code> to it; HTTPS through a reverse proxy that
+              terminates TLS is recommended. It does not have to be reachable from the internet:
+              only the webhook path must be, and only if pushes should be indexed automatically
+              (see <a href="network.html">Network exposure</a>).
+            </li>
+            <li>
+              <strong>The final URL before you create the GitHub App.</strong> The app stores the
+              webhook URL and callback URL from the moment it is created. An app created for a
+              <code>localhost</code> URL has its webhook switched off, so set up the production
+              instance with its final URL from the start (a fresh data volume runs the setup
+              again). If the URL changes later, set the new <code>SOURCELENS_PUBLIC_URL</code> and
+              update the app on GitHub:
+              <code>https://github.com/settings/apps/&lt;slug&gt;</code> for an app on a personal
+              account, <code>https://github.com/organizations/&lt;org&gt;/settings/apps/&lt;slug&gt;</code>
+              for an organization app. Change "Homepage URL", "Callback URL", "Setup URL" and,
+              under "Webhook", the webhook URL.
+            </li>
+            <li>
+              <strong>A persistent volume for <code>/data</code>.</strong> It holds the SQLite
+              database with the indexed source code of every connected repository, and
+              <code>secret.key</code>. Treat it like the source code itself: restrict access and
+              back it up. Without <code>secret.key</code> (or the same
+              <code>SOURCELENS_SECRET_KEY</code>), the stored GitHub App credentials and SSO client
+              secret cannot be decrypted.
+            </li>
+            <li>
+              <strong>One instance per team.</strong> Every member can search every connected
+              repository. Members who sign in with GitHub can connect any repository that both
+              they and the GitHub App can read; members who sign in with SSO, any repository the
+              GitHub App can read. Run separate instances for groups that must not see each
+              other's code.
+            </li>
+            <li>
+              <strong>HTTPS.</strong> When <code>SOURCELENS_PUBLIC_URL</code> starts with
+              <code>https://</code>, every response carries
+              <code>Strict-Transport-Security: max-age=31536000</code>.
+            </li>
+          </ul>
+
+          <h2 id="container">The container</h2>
+          <p>
+            The container listens on port 3000, runs as a non-root user (uid 10001) and has a
+            Docker health check on <code>GET /healthz</code>, which answers <code>ok</code> while
+            the database responds and 503 otherwise. If you mount a host directory instead of a
+            named volume at <code>/data</code>, it must be writable by uid 10001.
+          </p>
+
+          <h2 id="docker-compose">Docker Compose behind Caddy</h2>
+          <figure class="code">
+            <figcaption class="code__label">docker-compose.yml</figcaption>
+            <pre class="code__pre"><code>services:
+  sourcelens:
+    image: ghcr.io/alxbiermann/sourcelens-lite:latest
+    environment:
+      SOURCELENS_PUBLIC_URL: https://sourcelens.example.com
+    volumes:
+      - sourcelens-data:/data
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    restart: unless-stopped
+
+volumes:
+  sourcelens-data:
+  caddy-data:</code></pre>
+          </figure>
+          <p>Caddy obtains the TLS certificate itself once DNS for the name points at the host.</p>
+          <figure class="code">
+            <figcaption class="code__label">Caddyfile</figcaption>
+            <pre class="code__pre"><code>sourcelens.example.com {
+	reverse_proxy sourcelens:3000
+}</code></pre>
+          </figure>
+          <figure class="code">
+            <pre class="code__pre"><code>docker compose up -d
+docker compose logs sourcelens</code></pre>
+          </figure>
+          <p>
+            Then follow the first-run steps from the <a href="index.html">quick start</a> at
+            <code>https://sourcelens.example.com/setup</code>.
+          </p>
+          <p>
+            The <code>docker-compose.yml</code> in this repository is the variant without a proxy:
+            it publishes port 3000, reads <code>.env</code>, and pulls the published image
+            (<code>docker compose up -d</code>) or builds it from source
+            (<code>docker compose up -d --build</code>).
+          </p>
+
+          <h2 id="coolify">Coolify</h2>
+          <ol class="tasks">
+            <li>
+              <h3>Add the image</h3>
+              <p>
+                Add a new resource of type Docker image:
+                <code>ghcr.io/alxbiermann/sourcelens-lite:latest</code>.
+              </p>
+            </li>
+            <li>
+              <h3>Set port and domain</h3>
+              <p>
+                Set the exposed port to <code>3000</code> and the domain, for example
+                <code>https://sourcelens.example.com</code>.
+              </p>
+            </li>
+            <li>
+              <h3>Set the public URL</h3>
+              <p>
+                Add the environment variable
+                <code>SOURCELENS_PUBLIC_URL=https://sourcelens.example.com</code> (the same URL as
+                the domain).
+              </p>
+            </li>
+            <li>
+              <h3>Add storage</h3>
+              <p>Add persistent storage (a volume) mounted at <code>/data</code>.</p>
+            </li>
+            <li>
+              <h3>Enable the health check</h3>
+              <p>Enable the health check with path <code>/healthz</code> on port <code>3000</code>.</p>
+            </li>
+            <li>
+              <h3>Deploy</h3>
+              <p>
+                Deploy, open the logs for the setup token and continue at
+                <code>https://sourcelens.example.com/setup</code>.
+              </p>
+            </li>
+          </ol>
+
+          <h2 id="upgrades">Upgrades</h2>
+          <p>
+            Take a <a href="#backup">backup</a> first, then pull the new image and recreate the
+            container, for example <code>docker compose pull &amp;&amp; docker compose up -d</code>.
+          </p>
+          <p>
+            The database is migrated automatically at start, in place and only forward; this
+            version brings it to schema version 3 (SSO accounts, scheduled sync, OAuth grants for
+            MCP). When a new version changes how files are chunked, the next index job of every
+            repository rebuilds its index. At every start, SourceLens also queues an index job per
+            connected repository, which picks up pushes made while it was down.
+          </p>
+
+          <h2 id="backup">Backup</h2>
+          <p>Stop the container (or take an atomic snapshot of the volume), then copy the volume:</p>
+          <figure class="code">
+            <pre class="code__pre"><code>docker stop sourcelens
+docker run --rm -v sourcelens-data:/data -v "$PWD":/backup debian:trixie-slim \
+  tar czf /backup/sourcelens-data.tar.gz -C /data .
+docker start sourcelens</code></pre>
+          </figure>
+          <p class="note">If you set <code>SOURCELENS_SECRET_KEY</code>, keep it with the backup.</p>
+
+          <h2 id="container-image">Container image</h2>
+          <p>
+            <code>ghcr.io/alxbiermann/sourcelens-lite</code>, built by GitHub Actions
+            (<code>.github/workflows/docker.yml</code>) for <code>linux/amd64</code> and
+            <code>linux/arm64</code>.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Tag</th><th>Built from</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>latest</code></td><td>Every push to <code>main</code></td></tr>
+                <tr><td><code>sha-&lt;short sha&gt;</code></td><td>Every push to <code>main</code>, one tag per commit</td></tr>
+                <tr><td><code>X.Y.Z</code>, <code>X.Y</code></td><td>Git tags <code>vX.Y.Z</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <nav class="pager" aria-label="Next and previous page">
+          <a class="pager__link" href="configuration.html">
+            <span class="pager__dir">Previous</span>Configuration
+          </a>
+          <a class="pager__link pager__link--next" href="network.html">
+            <span class="pager__dir">Next</span>Network exposure
+          </a>
+        </nav>
+      </main>
+    </div>
+  </body>
+</html>

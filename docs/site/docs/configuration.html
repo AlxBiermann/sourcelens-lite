@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Configuration: SourceLens Lite docs</title>
+    <meta
+      name="description"
+      content="SourceLens Lite reads its configuration from environment variables, including the credentials of a GitHub App you create yourself."
+    />
+    <link rel="icon" href="../favicon.ico" sizes="48x48" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="../fonts/archivo-latin-wdth-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="../styles.css" />
+    <script src="../theme.js"></script>
+    <script type="module" src="../site.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="rail">
+      <a class="wordmark" href="../index.html">
+        SourceLens <span class="wordmark__lite">Lite</span>
+      </a>
+      <details class="rail__pages" data-pages open>
+        <summary class="rail__pages-summary">Docs pages</summary>
+        <nav class="rail__nav" aria-label="Docs">
+          <h2 class="rail__group">Start</h2>
+          <a class="rail__link rail__link--page" href="index.html">Quick start</a>
+          <a class="rail__link rail__link--page" href="connect-agents.html">Connect agents</a>
+          <h2 class="rail__group">Use</h2>
+          <a class="rail__link rail__link--page" href="tools.html">MCP tools</a>
+          <a class="rail__link rail__link--page" href="search.html">Search</a>
+          <a class="rail__link rail__link--page" href="embeddings.html">Embeddings</a>
+          <a class="rail__link rail__link--page" href="sync.html">Sync</a>
+          <a class="rail__link rail__link--page" href="members.html">Members and SSO</a>
+          <h2 class="rail__group">Host</h2>
+          <a class="rail__link rail__link--page" href="configuration.html" aria-current="page">Configuration</a>
+          <a class="rail__link rail__link--page" href="hosting.html">Hosting</a>
+          <a class="rail__link rail__link--page" href="network.html">Network exposure</a>
+          <h2 class="rail__group">Project</h2>
+          <a class="rail__link rail__link--page" href="development.html">Development</a>
+          <a class="rail__link rail__link--page" href="limits.html">Limits</a>
+        </nav>
+      </details>
+      <div class="rail__foot">
+        <button class="theme" type="button" data-theme-toggle hidden>
+          <span class="theme__icon" aria-hidden="true"></span>
+          <span class="theme__label" data-theme-label>System theme</span>
+        </button>
+        <a class="rail__out" href="https://github.com/AlxBiermann/sourcelens-lite">GitHub</a>
+      </div>
+    </header>
+
+    <div class="docs">
+      <nav class="toc" aria-labelledby="toc-title" data-toc hidden>
+        <h2 class="toc__title" id="toc-title">On this page</h2>
+        <ol></ol>
+      </nav>
+
+      <main class="doc" id="main" tabindex="-1">
+        <h1 class="doc__title">Configuration</h1>
+        <p class="doc__lead">
+          The environment variables SourceLens reads, and how to pass the credentials of a GitHub App you create yourself.
+        </p>
+
+        <div class="doc__body">
+          <h2 id="variables">Environment variables</h2>
+          <p>
+            SourceLens reads its configuration from environment variables (and from a
+            <code>.env</code> file in the working directory, if present).
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Variable</th><th>Default</th><th>Meaning</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>SOURCELENS_PUBLIC_URL</code></td><td>required</td><td>External base URL without trailing slash, for example <code>https://sourcelens.example.com</code>. Used for the GitHub App, the GitHub and SSO sign-in callbacks, webhooks, the MCP URL shown in the UI and the OAuth metadata for agents.</td></tr>
+                <tr><td><code>SOURCELENS_BIND</code></td><td><code>0.0.0.0:3000</code></td><td>Listen address. Keep port 3000 in the container image; its health check calls <code>http://127.0.0.1:3000/healthz</code>.</td></tr>
+                <tr><td><code>SOURCELENS_DATA_DIR</code></td><td><code>./data</code> (<code>/data</code> in the image)</td><td>Holds <code>sourcelens.db</code>, <code>secret.key</code> and <code>tmp/</code>. Set to mode 0700 at every start; <code>tmp/</code> is emptied at every start.</td></tr>
+                <tr><td><code>SOURCELENS_SECRET_KEY</code></td><td>unset</td><td>Base64 of 32 bytes, for example from <code>openssl rand -base64 32</code>. Encrypts the GitHub App credentials, GitHub sign-in tokens, the embeddings API key and the SSO client secret in the database, and encrypts and signs the client IDs that agents receive when they register over OAuth. If unset, <code>secret.key</code> is created in the data directory on first start and reused.</td></tr>
+                <tr><td><code>SOURCELENS_INDEX_CONCURRENCY</code></td><td><code>2</code></td><td>Index jobs that run in parallel.</td></tr>
+                <tr><td><code>SOURCELENS_MAX_FILE_BYTES</code></td><td><code>1048576</code></td><td>Larger files are not indexed.</td></tr>
+                <tr><td><code>SOURCELENS_MAX_ARCHIVE_BYTES</code></td><td><code>2147483648</code></td><td>Repository archives larger than this fail the index job. Archives (tarballs) are downloaded when more than 200 files changed or GitHub truncates the file tree of a very large repository.</td></tr>
+                <tr><td><code>SOURCELENS_DEV_ORIGIN</code></td><td>unset</td><td>Extra browser origin allowed to call the API, for the UI dev server.</td></tr>
+                <tr><td><code>SOURCELENS_DEV_MODE</code></td><td>unset</td><td><code>1</code> or <code>true</code>: sign-in without GitHub and demo data, for development only (see <a href="development.html">Development</a>). Allowed only with a <code>localhost</code> public URL and a loopback listen address, which then defaults to <code>127.0.0.1:3000</code>.</td></tr>
+                <tr><td><code>RUST_LOG</code></td><td><code>info</code></td><td>Log filter. At <code>info</code>, every request except <code>/healthz</code> writes one line with method, path (never the query string), status, latency in milliseconds and a request id (log target <code>sourcelens::http</code>). The id is also sent as the <code>x-request-id</code> response header.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h2 id="github-app">GitHub App from the environment</h2>
+          <p>
+            Instead of the manifest flow on <code>/setup</code>, you can create a GitHub App
+            yourself and pass its credentials.
+          </p>
+          <p class="note">
+            Set all six variables or none; a partial set stops the server with
+            <code>Missing GitHub App variables: …</code>.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Variable</th><th>Value</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>SOURCELENS_GITHUB_APP_ID</code></td><td>The app's numeric ID.</td></tr>
+                <tr><td><code>SOURCELENS_GITHUB_APP_SLUG</code></td><td>The app's URL name (<code>https://github.com/apps/&lt;slug&gt;</code>).</td></tr>
+                <tr><td><code>SOURCELENS_GITHUB_CLIENT_ID</code></td><td>The app's client ID.</td></tr>
+                <tr><td><code>SOURCELENS_GITHUB_CLIENT_SECRET</code></td><td>A client secret of the app.</td></tr>
+                <tr><td><code>SOURCELENS_GITHUB_WEBHOOK_SECRET</code></td><td>The webhook secret set in the app.</td></tr>
+                <tr><td><code>SOURCELENS_GITHUB_PRIVATE_KEY_PATH</code></td><td>Path to the app's private key (<code>.pem</code>). In a container, mount the file and make it readable for the container user (uid 10001).</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Configure the app like the one SourceLens would create:</p>
+          <ul>
+            <li>repository permissions <code>Contents: read</code> and <code>Metadata: read</code>;</li>
+            <li>events <code>Push</code> and <code>Repository</code>;</li>
+            <li>callback URL <code>&lt;public URL&gt;/auth/github/callback</code>;</li>
+            <li>webhook URL <code>&lt;public URL&gt;/webhooks/github</code> with the webhook secret;</li>
+            <li>optionally setup URL <code>&lt;public URL&gt;/repositories?installed=1</code>.</li>
+          </ul>
+          <p>
+            With these variables set, <code>/setup</code> shows step 1 as done; you still install
+            the app and sign in with the setup token.
+          </p>
+        </div>
+
+        <nav class="pager" aria-label="Next and previous page">
+          <a class="pager__link" href="members.html">
+            <span class="pager__dir">Previous</span>Members and SSO
+          </a>
+          <a class="pager__link pager__link--next" href="hosting.html">
+            <span class="pager__dir">Next</span>Hosting
+          </a>
+        </nav>
+      </main>
+    </div>
+  </body>
+</html>

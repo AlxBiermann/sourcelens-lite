@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Embeddings: SourceLens Lite docs</title>
+    <meta
+      name="description"
+      content="Optional embeddings from any server that speaks the OpenAI embeddings API, configured by an admin under Settings → Embeddings."
+    />
+    <link rel="icon" href="../favicon.ico" sizes="48x48" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="../fonts/archivo-latin-wdth-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="../styles.css" />
+    <script src="../theme.js"></script>
+    <script type="module" src="../site.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="rail">
+      <a class="wordmark" href="../index.html">
+        SourceLens <span class="wordmark__lite">Lite</span>
+      </a>
+      <details class="rail__pages" data-pages open>
+        <summary class="rail__pages-summary">Docs pages</summary>
+        <nav class="rail__nav" aria-label="Docs">
+          <h2 class="rail__group">Start</h2>
+          <a class="rail__link rail__link--page" href="index.html">Quick start</a>
+          <a class="rail__link rail__link--page" href="connect-agents.html">Connect agents</a>
+          <h2 class="rail__group">Use</h2>
+          <a class="rail__link rail__link--page" href="tools.html">MCP tools</a>
+          <a class="rail__link rail__link--page" href="search.html">Search</a>
+          <a class="rail__link rail__link--page" href="embeddings.html" aria-current="page">Embeddings</a>
+          <a class="rail__link rail__link--page" href="sync.html">Sync</a>
+          <a class="rail__link rail__link--page" href="members.html">Members and SSO</a>
+          <h2 class="rail__group">Host</h2>
+          <a class="rail__link rail__link--page" href="configuration.html">Configuration</a>
+          <a class="rail__link rail__link--page" href="hosting.html">Hosting</a>
+          <a class="rail__link rail__link--page" href="network.html">Network exposure</a>
+          <h2 class="rail__group">Project</h2>
+          <a class="rail__link rail__link--page" href="development.html">Development</a>
+          <a class="rail__link rail__link--page" href="limits.html">Limits</a>
+        </nav>
+      </details>
+      <div class="rail__foot">
+        <button class="theme" type="button" data-theme-toggle hidden>
+          <span class="theme__icon" aria-hidden="true"></span>
+          <span class="theme__label" data-theme-label>System theme</span>
+        </button>
+        <a class="rail__out" href="https://github.com/AlxBiermann/sourcelens-lite">GitHub</a>
+      </div>
+    </header>
+
+    <div class="docs">
+      <nav class="toc" aria-labelledby="toc-title" data-toc hidden>
+        <h2 class="toc__title" id="toc-title">On this page</h2>
+        <ol></ol>
+      </nav>
+
+      <main class="doc" id="main" tabindex="-1">
+        <h1 class="doc__title">Embeddings</h1>
+        <p class="doc__lead">
+          How an admin sets up optional embeddings from an OpenAI-compatible server, with an Ollama example, and what happens on changes and provider failures.
+        </p>
+
+        <div class="doc__body">
+          <h2 id="overview">Overview</h2>
+          <p>
+            Embeddings are optional. Without them, symbol and keyword search work as described in
+            <a href="search.html">Search</a>.
+          </p>
+          <p>
+            An admin configures them under Settings → Embeddings. SourceLens calls any server that
+            speaks the OpenAI embeddings API (<code>POST {base URL}/embeddings</code>), for example
+            OpenAI, Ollama or LM Studio.
+          </p>
+
+          <h2 id="settings">Settings</h2>
+          <p>Fields:</p>
+          <ul>
+            <li>base URL</li>
+            <li>API key (optional)</li>
+            <li>model</li>
+            <li>dimensions (optional)</li>
+            <li>query prefix</li>
+            <li>document prefix</li>
+            <li>batch size (1–256, default 32)</li>
+          </ul>
+          <p>
+            "Test connection" checks the settings without saving them. Saving tests them again and
+            records the vector dimensions; on the first save, and after a change that affects the
+            vectors, every connected repository is embedded.
+          </p>
+
+          <h2 id="ollama">Example with Ollama</h2>
+          <p>Example with <a href="https://ollama.com">Ollama</a>:</p>
+          <figure class="code">
+            <pre class="code__pre"><code>ollama pull nomic-embed-text</code></pre>
+          </figure>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Field</th><th>Value</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Base URL</td>
+                  <td>
+                    <code>http://localhost:11434/v1</code> when SourceLens runs on the same host
+                    outside Docker; <code>http://host.docker.internal:11434/v1</code> from a
+                    container (on Linux, start the container with
+                    <code>--add-host=host.docker.internal:host-gateway</code>)
+                  </td>
+                </tr>
+                <tr><td>Model</td><td><code>nomic-embed-text</code></td></tr>
+                <tr><td>Query prefix</td><td><code>search_query: </code></td></tr>
+                <tr><td>Document prefix</td><td><code>search_document: </code></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h2 id="changes">Changes and turning off</h2>
+          <p>
+            Changing the base URL, model, dimensions or document prefix re-embeds all chunks.
+            Turning embeddings off keeps the stored vectors; search stops using them.
+          </p>
+
+          <h2 id="provider-failures">Provider failures</h2>
+          <p class="note">
+            If the provider fails during a search, that search falls back to <code>lexical</code>
+            and the response names the reason (<code>semanticUnavailable</code>:
+            <code>timeout</code>, <code>provider_error</code> or <code>internal</code>); the
+            Playground shows it.
+          </p>
+          <p>
+            Requests to the embeddings server do not follow redirects. The vectors of the last 256
+            distinct queries are kept in memory, so a repeated query does not call the provider
+            again.
+          </p>
+        </div>
+
+        <nav class="pager" aria-label="Next and previous page">
+          <a class="pager__link" href="search.html">
+            <span class="pager__dir">Previous</span>Search
+          </a>
+          <a class="pager__link pager__link--next" href="sync.html">
+            <span class="pager__dir">Next</span>Sync
+          </a>
+        </nav>
+      </main>
+    </div>
+  </body>
+</html>

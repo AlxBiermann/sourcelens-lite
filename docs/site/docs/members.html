@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Members and SSO: SourceLens Lite docs</title>
+    <meta
+      name="description"
+      content="SourceLens Lite has two roles, admins and members, who sign in with GitHub or, after approval, with one OpenID Connect provider."
+    />
+    <link rel="icon" href="../favicon.ico" sizes="48x48" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="../fonts/archivo-latin-wdth-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="../styles.css" />
+    <script src="../theme.js"></script>
+    <script type="module" src="../site.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="rail">
+      <a class="wordmark" href="../index.html">
+        SourceLens <span class="wordmark__lite">Lite</span>
+      </a>
+      <details class="rail__pages" data-pages open>
+        <summary class="rail__pages-summary">Docs pages</summary>
+        <nav class="rail__nav" aria-label="Docs">
+          <h2 class="rail__group">Start</h2>
+          <a class="rail__link rail__link--page" href="index.html">Quick start</a>
+          <a class="rail__link rail__link--page" href="connect-agents.html">Connect agents</a>
+          <h2 class="rail__group">Use</h2>
+          <a class="rail__link rail__link--page" href="tools.html">MCP tools</a>
+          <a class="rail__link rail__link--page" href="search.html">Search</a>
+          <a class="rail__link rail__link--page" href="embeddings.html">Embeddings</a>
+          <a class="rail__link rail__link--page" href="sync.html">Sync</a>
+          <a class="rail__link rail__link--page" href="members.html" aria-current="page">Members and SSO</a>
+          <h2 class="rail__group">Host</h2>
+          <a class="rail__link rail__link--page" href="configuration.html">Configuration</a>
+          <a class="rail__link rail__link--page" href="hosting.html">Hosting</a>
+          <a class="rail__link rail__link--page" href="network.html">Network exposure</a>
+          <h2 class="rail__group">Project</h2>
+          <a class="rail__link rail__link--page" href="development.html">Development</a>
+          <a class="rail__link rail__link--page" href="limits.html">Limits</a>
+        </nav>
+      </details>
+      <div class="rail__foot">
+        <button class="theme" type="button" data-theme-toggle hidden>
+          <span class="theme__icon" aria-hidden="true"></span>
+          <span class="theme__label" data-theme-label>System theme</span>
+        </button>
+        <a class="rail__out" href="https://github.com/AlxBiermann/sourcelens-lite">GitHub</a>
+      </div>
+    </header>
+
+    <div class="docs">
+      <nav class="toc" aria-labelledby="toc-title" data-toc hidden>
+        <h2 class="toc__title" id="toc-title">On this page</h2>
+        <ol></ol>
+      </nav>
+
+      <main class="doc" id="main" tabindex="-1">
+        <h1 class="doc__title">Members and SSO</h1>
+        <p class="doc__lead">
+          The two roles, how GitHub and SSO accounts join and are approved, how long sessions last, and what SSO members can do.
+        </p>
+
+        <div class="doc__body">
+          <h2 id="two-roles">Two roles</h2>
+          <p>
+            There are two roles. Admins manage members and the settings (embeddings, sync schedule,
+            sign-in); members use everything else. Everyone can search all connected repositories,
+            sync them and connect further repositories.
+          </p>
+
+          <h2 id="github-accounts">GitHub accounts</h2>
+          <p>
+            The person who sets up the instance signs in with GitHub and is an admin. Admins add
+            further GitHub users by username under Settings → Members; they join as members.
+          </p>
+          <p>
+            GitHub accounts keep their role, so the admin who set up the instance cannot be demoted
+            or removed.
+          </p>
+
+          <h2 id="sso">SSO</h2>
+          <p>
+            Under Settings → Sign-in an admin connects one OpenID Connect provider (for example
+            Entra ID, Google, Okta, Keycloak, Authentik or Auth0):
+          </p>
+          <ul>
+            <li>button label (at most 24 characters)</li>
+            <li>issuer URL</li>
+            <li>client ID</li>
+            <li>client secret</li>
+          </ul>
+          <p>
+            Register the redirect URL shown there, <code>&lt;public URL&gt;/auth/sso/callback</code>,
+            with the provider.
+          </p>
+          <p>
+            The issuer must be an <code>https</code> URL (<code>http</code> only for
+            <code>localhost</code>, <code>127.0.0.1</code> or <code>::1</code>); saving reads
+            <code>&lt;issuer&gt;/.well-known/openid-configuration</code> and fails if the provider
+            reports a different issuer or its endpoints do not follow the same rule.
+          </p>
+          <p>
+            The login page then shows "Sign in with &lt;label&gt;". SSO sign-in works only once the
+            instance is set up.
+          </p>
+          <p>
+            The saved client secret is kept only while the issuer and client ID stay the same;
+            after changing either, enter the secret again.
+          </p>
+          <p class="note note--warning">
+            Turning SSO off or changing the issuer signs out everyone who signed in with SSO,
+            disconnects their MCP clients and deletes the API keys they created.
+          </p>
+
+          <h2 id="approval">Approval</h2>
+          <p>
+            Someone who signs in with SSO for the first time appears under Settings → Members as
+            "Awaiting approval" and gets no session until an admin clicks "Approve"; then they sign
+            in again. "Reject" deletes the request; signing in again creates a new one.
+          </p>
+          <p>
+            Admins see how many people wait for approval on "Repositories" and on the Members tab.
+          </p>
+          <p>
+            The username is the email address if the provider sends
+            <code>email_verified: true</code>, else the provider's
+            <code>preferred_username</code>, else its subject.
+          </p>
+
+          <h2 id="sessions">Sessions</h2>
+          <p>
+            A GitHub sign-in lasts 30 days, an SSO sign-in 7 days. Agents that an SSO member
+            connected with OAuth stop renewing their tokens 30 days after that member's last SSO
+            sign-in (see <a href="connect-agents.html#oauth">OAuth</a>).
+          </p>
+
+          <h2 id="roles">Roles</h2>
+          <p>
+            Admins can make approved SSO accounts admins ("Make admin") and SSO admins members
+            again ("Make member"). Making an SSO admin a member deletes the API keys that account
+            created.
+          </p>
+          <p>
+            Nobody changes their own role, and admins cannot be removed until they are members
+            again.
+          </p>
+
+          <h2 id="sso-members">SSO members</h2>
+          <p>SSO members can:</p>
+          <ul>
+            <li>search,</li>
+            <li>sync,</li>
+            <li>
+              connect any repository the GitHub App was given (they have no GitHub token, so the
+              app's installations decide; suspended installations and ones GitHub answers with an
+              error for are skipped),
+            </li>
+            <li>and connect agents with <a href="connect-agents.html#oauth">OAuth</a>.</li>
+          </ul>
+          <p>
+            They cannot see or create API keys. SSO admins have every admin right, including API
+            keys.
+          </p>
+        </div>
+
+        <nav class="pager" aria-label="Next and previous page">
+          <a class="pager__link" href="sync.html">
+            <span class="pager__dir">Previous</span>Sync
+          </a>
+          <a class="pager__link pager__link--next" href="configuration.html">
+            <span class="pager__dir">Next</span>Configuration
+          </a>
+        </nav>
+      </main>
+    </div>
+  </body>
+</html>

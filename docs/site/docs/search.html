@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Search: SourceLens Lite docs</title>
+    <meta
+      name="description"
+      content="How SourceLens Lite combines symbol lookup, keyword search and semantic search, which languages it indexes and which files it skips."
+    />
+    <link rel="icon" href="../favicon.ico" sizes="48x48" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="../fonts/archivo-latin-wdth-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="../styles.css" />
+    <script src="../theme.js"></script>
+    <script type="module" src="../site.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="rail">
+      <a class="wordmark" href="../index.html">
+        SourceLens <span class="wordmark__lite">Lite</span>
+      </a>
+      <details class="rail__pages" data-pages open>
+        <summary class="rail__pages-summary">Docs pages</summary>
+        <nav class="rail__nav" aria-label="Docs">
+          <h2 class="rail__group">Start</h2>
+          <a class="rail__link rail__link--page" href="index.html">Quick start</a>
+          <a class="rail__link rail__link--page" href="connect-agents.html">Connect agents</a>
+          <h2 class="rail__group">Use</h2>
+          <a class="rail__link rail__link--page" href="tools.html">MCP tools</a>
+          <a class="rail__link rail__link--page" href="search.html" aria-current="page">Search</a>
+          <a class="rail__link rail__link--page" href="embeddings.html">Embeddings</a>
+          <a class="rail__link rail__link--page" href="sync.html">Sync</a>
+          <a class="rail__link rail__link--page" href="members.html">Members and SSO</a>
+          <h2 class="rail__group">Host</h2>
+          <a class="rail__link rail__link--page" href="configuration.html">Configuration</a>
+          <a class="rail__link rail__link--page" href="hosting.html">Hosting</a>
+          <a class="rail__link rail__link--page" href="network.html">Network exposure</a>
+          <h2 class="rail__group">Project</h2>
+          <a class="rail__link rail__link--page" href="development.html">Development</a>
+          <a class="rail__link rail__link--page" href="limits.html">Limits</a>
+        </nav>
+      </details>
+      <div class="rail__foot">
+        <button class="theme" type="button" data-theme-toggle hidden>
+          <span class="theme__icon" aria-hidden="true"></span>
+          <span class="theme__label" data-theme-label>System theme</span>
+        </button>
+        <a class="rail__out" href="https://github.com/AlxBiermann/sourcelens-lite">GitHub</a>
+      </div>
+    </header>
+
+    <div class="docs">
+      <nav class="toc" aria-labelledby="toc-title" data-toc hidden>
+        <h2 class="toc__title" id="toc-title">On this page</h2>
+        <ol></ol>
+      </nav>
+
+      <main class="doc" id="main" tabindex="-1">
+        <h1 class="doc__title">Search</h1>
+        <p class="doc__lead">
+          How <code>search_code</code> finds and ranks code, which languages are indexed and how, and which files are left out.
+        </p>
+
+        <div class="doc__body">
+          <h2 id="how-search-works">How search works</h2>
+          <p>
+            <code>search_code</code> (and the Playground in the UI) combine up to three ways of
+            finding code and merge their rankings:
+          </p>
+          <ul>
+            <li>
+              <strong>Symbol lookup.</strong> Words that look like identifiers
+              (<code>getUserById</code>, <code>Order.total</code>, <code>parse_header</code>) are
+              looked up in the table of definitions: exact name, then prefix, then substring. A
+              match here counts double.
+            </li>
+            <li>
+              <strong>Keyword search.</strong> Full-text search over symbol names, paths and code.
+              Identifiers are also split into their parts, so <code>user id lookup</code> finds
+              <code>getUserById</code>. Chunks that contain all words get a higher score than
+              chunks that contain only some.
+            </li>
+            <li>
+              <strong>Semantic search</strong> (only with embeddings). The query is embedded and
+              compared with the chunk vectors.
+            </li>
+          </ul>
+
+          <h2 id="ranking">Ranking and paging</h2>
+          <p>
+            The response says which mode ran: <code>lexical</code> or <code>hybrid</code>. Test
+            files rank lower unless the query mentions tests, and import blocks rank lower. At most
+            three results come from the same file.
+          </p>
+          <p>
+            <code>offset</code> continues after the results already returned; each channel
+            contributes a limited number of candidates, so a broad query can run out of results
+            before offset 40.
+          </p>
+
+          <h2 id="results">Results</h2>
+          <p>
+            Results are chunks: a function, a method, a class that fits in one chunk, or a group of
+            small neighbouring declarations. Large classes are split into their members.
+          </p>
+
+          <h2 id="languages">Languages</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Support</th><th>Languages</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Chunks along declarations and symbols (tree-sitter)</td>
+                  <td>C, C++, C#, Go, Java, JavaScript, Kotlin, PHP, Python, Ruby, Rust, Scala, TypeScript (including TSX)</td>
+                </tr>
+                <tr>
+                  <td>Sections and headings as symbols</td>
+                  <td>Markdown</td>
+                </tr>
+                <tr>
+                  <td>Indexed as text, in line windows</td>
+                  <td>Every other text file, for example YAML, JSON, SQL, shell, Terraform, Dockerfiles</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h2 id="not-indexed">Not indexed</h2>
+          <ul>
+            <li>Files larger than <code>SOURCELENS_MAX_FILE_BYTES</code> (1 MiB by default)</li>
+            <li>Binary files</li>
+            <li>
+              Files with the extension of a binary or data format (images, PDFs, archives, fonts,
+              audio and video, compiled objects, model weights, database files, and
+              <code>.svg</code>, <code>.csv</code>, <code>.tsv</code>, <code>.jsonl</code>,
+              <code>.ndjson</code>, <code>.snap</code>, <code>.ipynb</code>); these are not
+              downloaded
+            </li>
+            <li>Minified files</li>
+            <li>
+              Generated files (for example <code>.pb.go</code>, <code>_pb2.py</code>, or a
+              <code>@generated</code> / <code>Code generated … DO NOT EDIT</code> marker in the
+              first ten lines)
+            </li>
+            <li>Lockfiles</li>
+            <li>Vendored directories (<code>node_modules</code>, <code>vendor</code>, <code>third_party</code>, …)</li>
+            <li>Symlinks</li>
+            <li>Submodules</li>
+          </ul>
+          <p>
+            Files with such an extension that an earlier version indexed leave the index when the
+            next push is indexed or with "Rebuild index".
+          </p>
+        </div>
+
+        <nav class="pager" aria-label="Next and previous page">
+          <a class="pager__link" href="tools.html">
+            <span class="pager__dir">Previous</span>MCP tools
+          </a>
+          <a class="pager__link pager__link--next" href="embeddings.html">
+            <span class="pager__dir">Next</span>Embeddings
+          </a>
+        </nav>
+      </main>
+    </div>
+  </body>
+</html>
