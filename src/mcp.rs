@@ -849,6 +849,10 @@ struct SearchOutput {
     mode: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     semantic_unavailable: Option<&'static str>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    reranked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rerank_unavailable: Option<&'static str>,
     offset: usize,
     has_more: bool,
     results: Vec<SearchResult>,
@@ -879,6 +883,7 @@ async fn search_code(
             filter: Filter::new(repo_ids, languages, path_prefix)?,
             limit: Some(limit),
             offset,
+            rerank: true,
         },
     )
     .await?;
@@ -892,10 +897,15 @@ async fn search_code(
         .collect();
 
     let count = hits.len();
-    let mode = match response.semantic_unavailable {
-        Some(reason) => format!("{}; semantic unavailable: {reason}", response.mode),
-        None => response.mode.to_string(),
-    };
+    let mut mode = response.mode.to_string();
+    if let Some(reason) = response.semantic_unavailable {
+        mode.push_str(&format!("; semantic unavailable: {reason}"));
+    }
+    if response.reranked {
+        mode.push_str("; reranked");
+    } else if let Some(reason) = response.rerank_unavailable {
+        mode.push_str(&format!("; rerank unavailable: {reason}"));
+    }
     let query = query.trim();
     let mut text = if offset == 0 {
         let noun = if count == 1 { "result" } else { "results" };
@@ -957,6 +967,8 @@ async fn search_code(
     let output = SearchOutput {
         mode: response.mode,
         semantic_unavailable: response.semantic_unavailable,
+        reranked: response.reranked,
+        rerank_unavailable: response.rerank_unavailable,
         offset,
         has_more: response.has_more,
         results,

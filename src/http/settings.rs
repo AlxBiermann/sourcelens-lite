@@ -12,11 +12,12 @@ use crate::http::Body;
 use crate::index::embed::{self, EmbeddingSettings, EmbeddingSettingsInput};
 use crate::index::schedule::{self, AutoSync};
 use crate::model::{EMBED_DONE, EMBED_REJECTED};
+use crate::search::rerank::{self, RerankSettings, RerankSettingsInput};
 use crate::sso::{self, SsoInput, SsoView};
 use crate::state::{now, AppState};
 
-/// `/api/settings/github`, `/api/settings/embeddings[/test]`, `/api/settings/sync`,
-/// `/api/settings/sso`.
+/// `/api/settings/github`, `/api/settings/embeddings[/test]`, `/api/settings/rerank[/test]`,
+/// `/api/settings/sync`, `/api/settings/sso`.
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/settings/github", get(github_settings))
@@ -25,6 +26,8 @@ pub fn routes() -> Router<AppState> {
             get(get_embeddings).put(put_embeddings),
         )
         .route("/api/settings/embeddings/test", post(test_embeddings))
+        .route("/api/settings/rerank", get(get_rerank).put(put_rerank))
+        .route("/api/settings/rerank/test", post(test_rerank))
         .route("/api/settings/sync", get(get_sync).put(put_sync))
         .route("/api/settings/sso", get(get_sso).put(put_sso))
 }
@@ -150,6 +153,34 @@ async fn test_embeddings(
         }
         Err(error) => json!({ "ok": false, "error": error }),
     }))
+}
+
+async fn get_rerank(
+    State(state): State<AppState>,
+    _user: AuthUser,
+) -> ApiResult<Json<RerankSettings>> {
+    Ok(Json(rerank::settings(&state).await?))
+}
+
+async fn put_rerank(
+    State(state): State<AppState>,
+    _owner: Owner,
+    Body(input): Body<RerankSettingsInput>,
+) -> ApiResult<Json<RerankSettings>> {
+    Ok(Json(rerank::apply_settings(&state, input).await?))
+}
+
+async fn test_rerank(
+    State(state): State<AppState>,
+    _owner: Owner,
+    Body(input): Body<RerankSettingsInput>,
+) -> ApiResult<Json<Value>> {
+    Ok(Json(
+        match rerank::test_connection(&state, &input).await? {
+            Ok(latency_ms) => json!({ "ok": true, "latencyMs": latency_ms }),
+            Err(error) => json!({ "ok": false, "error": error }),
+        },
+    ))
 }
 
 #[derive(Serialize)]

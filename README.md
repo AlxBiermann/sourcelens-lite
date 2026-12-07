@@ -192,6 +192,8 @@ API keys can access all connected repositories (including ones connected later) 
 
 The response says which mode ran: `lexical` or `hybrid`. Test files rank lower unless the query mentions tests, and import blocks rank lower. At most three results come from the same file. `offset` continues after the results already returned; each channel contributes a limited number of candidates, so a broad query can run out of results before offset 40.
 
+With reranking on (Settings → Reranking), a query of two or more words, at least one of them a plain word, goes one step further: the best candidates (40 by default) go with their path and code to a reranker, which puts the ones that answer the query first. A search for one name or keyword keeps its order. The response then says `reranked: true`; when the reranker fails, times out or limits requests, the search keeps its own order and names the reason (`rerankUnavailable`: `timeout`, `rate_limited`, `provider_error` or `internal`).
+
 Results are chunks: a function, a method, a class that fits in one chunk, or a group of small neighbouring declarations. Large classes are split into their members.
 
 ### Languages
@@ -229,6 +231,12 @@ When the provider answers `429 Too Many Requests`, SourceLens pauses every embed
 
 Checking GitHub for a new commit and indexing it do not wait for embeddings: after indexing, a job with chunks to embed moves on to one of `SOURCELENS_EMBED_CONCURRENCY` embedding slots and frees its index slot for the next repository. Until a slot is free, the repository shows "Waiting to embed"; a new sync of the same repository takes over from a job that is still waiting.
 
+## Reranking
+
+Reranking is optional and separate from embeddings. An admin configures it under Settings → Reranking: base URL, API key (optional), model and the number of candidates (5–100, default 40). SourceLens calls any server that speaks the Cohere rerank API (`POST {base URL}/rerank` with `model`, `query`, `documents` and `top_n`), for example Cohere (`https://api.cohere.com/v2`) or a LiteLLM gateway (`https://<gateway>/v1`). "Test connection" checks the settings; saving tests them again while reranking is on.
+
+Providers usually bill per reranked search, not per token (Cohere counts up to 100 documents as one search). The page counts reranked searches today and in the last 30 days. The order of the last 256 distinct searches is kept in memory, so a repeated search and the next page of results do not call the reranker again. A search waits at most 5 seconds for the reranker; after a `429`, reranking pauses for the `Retry-After` time (10 seconds without it) and searches keep their own order meanwhile. The Playground can turn reranking off for one search to compare the order.
+
 ## Sync
 
 Besides the `push` webhook, index jobs are queued by "Sync now" on a repository, by "Sync all" on "Repositories" (every connected repository; disconnected ones are skipped) and, for every connected repository, at each start. Every signed-in user can sync.
@@ -239,7 +247,7 @@ Under Settings → Sync an admin can also sync all repositories automatically. T
 
 ## Members, roles and SSO
 
-There are two roles. Admins manage members and the settings (embeddings, sync schedule, sign-in); members use everything else. Everyone can search all connected repositories, sync them and connect further repositories.
+There are two roles. Admins manage members and the settings (embeddings, reranking, sync schedule, sign-in); members use everything else. Everyone can search all connected repositories, sync them and connect further repositories.
 
 - **GitHub accounts.** The person who sets up the instance signs in with GitHub and is an admin. Admins add further GitHub users by username under Settings → Members; they join as members. GitHub accounts keep their role, so the admin who set up the instance cannot be demoted or removed.
 - **SSO.** Under Settings → Sign-in an admin connects one OpenID Connect provider (for example Entra ID, Google, Okta, Keycloak, Authentik or Auth0): button label (at most 24 characters), issuer URL, client ID and client secret. Register the redirect URL shown there, `<public URL>/auth/sso/callback`, with the provider. The issuer must be an `https` URL (`http` only for `localhost`, `127.0.0.1` or `::1`); saving reads `<issuer>/.well-known/openid-configuration` and fails if the provider reports a different issuer or its endpoints do not follow the same rule. The login page then shows "Sign in with <label>". SSO sign-in works only once the instance is set up. The saved client secret is kept only while the issuer and client ID stay the same; after changing either, enter the secret again. Turning SSO off or changing the issuer signs out everyone who signed in with SSO, disconnects their MCP clients and deletes the API keys they created.

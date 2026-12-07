@@ -30,6 +30,8 @@ struct SearchBody {
     path_prefix: Option<String>,
     limit: Option<usize>,
     offset: Option<usize>,
+    /// `false` keeps the order without the reranker, to compare; default `true`.
+    rerank: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -41,6 +43,9 @@ struct SearchResult {
     has_more: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     semantic_unavailable: Option<&'static str>,
+    reranked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rerank_unavailable: Option<&'static str>,
 }
 
 async fn search_handler(
@@ -88,6 +93,7 @@ async fn run_search(state: &AppState, body: SearchBody) -> ApiResult<SearchResul
             filter,
             limit: body.limit,
             offset: body.offset.unwrap_or(0),
+            rerank: body.rerank.unwrap_or(true),
         },
     )
     .await?;
@@ -97,6 +103,8 @@ async fn run_search(state: &AppState, body: SearchBody) -> ApiResult<SearchResul
         results: response.hits,
         has_more: response.has_more,
         semantic_unavailable: response.semantic_unavailable,
+        reranked: response.reranked,
+        rerank_unavailable: response.rerank_unavailable,
     })
 }
 

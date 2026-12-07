@@ -5,17 +5,17 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use futures_util::{stream, TryStreamExt};
-use reqwest::Url;
 use rusqlite::types::ValueRef;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 
-use crate::crypto::{sha256_hex, SecretKey};
-use crate::db::{delete_setting, get_setting, put_setting};
+use crate::crypto::sha256_hex;
+use crate::db::{get_setting, put_setting};
 use crate::error::{ApiError, ApiResult};
 use crate::index::embedder::Embedder;
 use crate::index::{jobs, store};
 use crate::model::{JobPhase, Trigger, EMBED_DONE, EMBED_PENDING, EMBED_REJECTED};
+use crate::provider::{self, KeyChange, KeyInput, SavedKey};
 use crate::repositories;
 use crate::state::AppState;
 
@@ -64,7 +64,7 @@ impl Default for EmbeddingConfig {
 impl EmbeddingConfig {
     /// Trims the provider fields; the base URL loses its trailing `/`.
     fn normalized(mut self) -> Self {
-        self.base_url = normalize_base_url(&self.base_url);
+        self.base_url = provider::normalize_base_url(&self.base_url);
         self.model = self.model.trim().to_string();
         self
     }
@@ -481,19 +481,11 @@ fn invalid(message: impl Into<String>) -> ApiError {
     ApiError::unprocessable("invalid_embedding_settings", message)
 }
 
-fn normalize_base_url(base_url: &str) -> String {
-    base_url.trim().trim_end_matches('/').to_string()
-}
-
 /// Checks the fields that must be valid to talk to a provider (`require_provider`) or to be stored.
 fn validate(config: &EmbeddingConfig, require_provider: bool) -> ApiResult<()> {
     let base_url = config.base_url.trim();
-    if require_provider || !base_url.is_empty() {
-        let valid = Url::parse(base_url)
-            .is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.host().is_some());
-        if !valid {
-            return Err(invalid("Base URL must be an http or https URL."));
-        }
+    if (require_provider || !base_url.is_empty()) && !provider::is_http_url(base_url) {
+        return Err(invalid("Base URL must be an http or https URL."));
     }
     if require_provider && config.model.trim().is_empty() {
         return Err(invalid("Enter the model name."));
@@ -513,29 +505,19 @@ fn validate(config: &EmbeddingConfig, require_provider: bool) -> ApiResult<()> {
     Ok(())
 }
 
-/// The API key to use for `input`: an explicit new key, none when clearing, the saved key only for
-/// the base URL it was saved with.
+/// The API key to use for `input`; see [`provider::resolve_api_key`].
 fn resolve_api_key(input: &EmbeddingSettingsInput, saved: &Stored) -> ApiResult<Option<String>> {
-    if input.clear_api_key == Some(true) {
-        return Ok(None);
-    }
-    if let Some(key) = input.api_key.as_deref().map(str::trim) {
-        if !key.is_empty() {
-            return Ok(Some(key.to_string()));
-        }
-    }
-    match &saved.api_key {
-        Some(key)
-            if normalize_base_url(&input.config.base_url) == saved.settings.config.base_url =>
-        {
-            Ok(Some(key.clone()))
-        }
-        Some(_) => Err(ApiError::unprocessable(
-            "api_key_required",
-            "Enter the API key for the new base URL.",
-        )),
-        None => Ok(None),
-    }
+    provider::resolve_api_key(
+        &KeyInput {
+            api_key: input.api_key.as_deref(),
+            clear: input.clear_api_key == Some(true),
+            base_url: &input.config.base_url,
+        },
+        &SavedKey {
+            api_key: saved.api_key.as_deref(),
+            base_url: &saved.settings.config.base_url,
+        },
+    )
 }
 
 /// Embeds the connection test input and returns the vector length.
@@ -588,29 +570,6 @@ fn fingerprint(config: &EmbeddingConfig, dimensions: u32) -> String {
     )
 }
 
-enum KeyChange {
-    Keep,
-    Set(Vec<u8>),
-    Clear,
-}
-
-/// The key `input` asks for and how the stored (sealed) key changes.
-fn key_change(
-    input: &EmbeddingSettingsInput,
-    saved: &Stored,
-    key: &SecretKey,
-) -> ApiResult<(Option<String>, KeyChange)> {
-    let api_key = resolve_api_key(input, saved)?;
-    let change = match &api_key {
-        None if saved.api_key.is_some() => KeyChange::Clear,
-        Some(new) if saved.api_key.as_ref() != Some(new) => {
-            KeyChange::Set(key.seal(new.as_bytes()))
-        }
-        _ => KeyChange::Keep,
-    };
-    Ok((api_key, change))
-}
-
 /// The vector table the saved settings need: dimensions and fingerprint.
 type VectorTarget = Option<(u32, String)>;
 
@@ -657,11 +616,7 @@ fn persist_settings(
 ) -> rusqlite::Result<Vec<i64>> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     put_setting(&tx, SETTINGS_KEY, json)?;
-    match key_change {
-        KeyChange::Keep => {}
-        KeyChange::Set(sealed) => put_setting(&tx, API_KEY_KEY, &sealed)?,
-        KeyChange::Clear => delete_setting(&tx, API_KEY_KEY)?,
-    }
+    key_change.apply(&tx, API_KEY_KEY)?;
     let mut repos = Vec::new();
     if let Some((dimensions, fingerprint)) = target {
         let unchanged = get_setting(&tx, FINGERPRINT_KEY)?.as_deref()
@@ -689,7 +644,8 @@ pub async fn apply_settings(
 ) -> ApiResult<(EmbeddingSettings, u32)> {
     validate(&new.config, new.config.enabled)?;
     let saved = stored(state).await?;
-    let (api_key, key_change) = key_change(&new, &saved, &state.key)?;
+    let api_key = resolve_api_key(&new, &saved)?;
+    let key_change = KeyChange::new(api_key.as_deref(), saved.api_key.as_deref(), &state.key);
     let api_key_set = api_key.is_some();
     let was_enabled = saved.settings.config.enabled;
     let (settings, target) = tested_settings(

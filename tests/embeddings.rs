@@ -422,7 +422,10 @@ async fn embedder_retries_rate_limits_beyond_five_attempts_within_its_patience()
     let fake = Fake::start().await;
     fake.script(&[(429, Some("0")); 7]);
     let v = embedder(&fake, None, None)
-        .with_rate_gate(Arc::new(RateGate::default()), Duration::from_secs(30))
+        .with_rate_gate(
+            Arc::new(RateGate::new("embedding")),
+            Duration::from_secs(30),
+        )
         .embed(&strings(&["x"]))
         .await
         .unwrap();
@@ -434,7 +437,7 @@ async fn embedder_retries_rate_limits_beyond_five_attempts_within_its_patience()
 async fn rate_limit_pauses_every_embedder_sharing_the_gate() {
     let fake = Fake::start().await;
     fake.script(&[(429, Some("1"))]);
-    let gate = Arc::new(RateGate::default());
+    let gate = Arc::new(RateGate::new("embedding"));
     let first = embedder(&fake, None, None).with_rate_gate(gate.clone(), Duration::from_secs(30));
     let second = embedder(&fake, None, None).with_rate_gate(gate, Duration::from_secs(30));
     let started = Instant::now();
@@ -817,6 +820,7 @@ async fn vectors_make_search_hybrid_with_semantic_only_hits() {
             },
             limit: Some(8),
             offset: 0,
+            rerank: false,
         },
     )
     .await
@@ -858,6 +862,7 @@ async fn failing_provider_makes_search_lexical_after_one_attempt() {
             },
             limit: Some(8),
             offset: 0,
+            rerank: false,
         },
     )
     .await
@@ -898,6 +903,7 @@ async fn search_repo(state: &AppState, repo: i64, query: &str) -> SearchResponse
             },
             limit: Some(8),
             offset: 0,
+            rerank: false,
         },
     )
     .await

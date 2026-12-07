@@ -1222,6 +1222,14 @@
   gap: var(--space-4);
 }
 
+/* A checkbox among the filters sits on the row of their controls, below their labels. */
+.sl-filter-choice {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  min-height: var(--control-height);
+}
+
 .sl-results {
   display: flex;
   flex-direction: column;

@@ -94,6 +94,7 @@ impl Fixture {
                 filter,
                 limit: Some(limit),
                 offset,
+                rerank: false,
             },
         )
         .await
@@ -262,6 +263,7 @@ async fn empty_query_is_rejected() {
             filter: fx.scope(),
             limit: Some(8),
             offset: 0,
+            rerank: false,
         },
     )
     .await
@@ -305,6 +307,7 @@ async fn hits_are_capped_per_file_and_by_limit() {
             filter: fx.scope(),
             limit: Some(50),
             offset: 0,
+            rerank: false,
         },
     )
     .await

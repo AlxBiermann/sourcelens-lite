@@ -1,8 +1,10 @@
+pub mod cache;
 pub mod files;
 pub mod fuse;
 pub mod grep;
 pub mod lexical;
 pub mod query;
+pub mod rerank;
 pub mod symbols;
 pub mod vector;
 
@@ -17,6 +19,7 @@ use serde::Serialize;
 use crate::db::sql::placeholders;
 use crate::error::{ApiError, ApiResult};
 use crate::index::languages::{language_by_name, LANGUAGES};
+use crate::index::store;
 use crate::repositories;
 use crate::search::query::QueryPlan;
 use crate::state::AppState;
@@ -127,6 +130,9 @@ pub struct SearchRequest {
     pub limit: Option<usize>,
     /// Hits skipped before the returned ones; clamped to [`MAX_OFFSET`].
     pub offset: usize,
+    /// Lets the reranker order the best candidates when reranking is on; the Playground turns it
+    /// off to compare.
+    pub rerank: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -159,9 +165,16 @@ pub struct SearchResponse {
     /// Why the semantic channel failed: "timeout" | "provider_error" | "internal".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub semantic_unavailable: Option<&'static str>,
+    /// The reranker ordered the best candidates.
+    pub reranked: bool,
+    /// Why a search that reranking applies to kept its own order: "timeout" | "rate_limited" |
+    /// "provider_error" | "internal".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rerank_unavailable: Option<&'static str>,
 }
 
-/// Symbol, lexical and (when configured) semantic channels, fused, weighted by priors and capped per file.
+/// Symbol, lexical and (when configured) semantic channels, fused, weighted by priors, capped per
+/// file and, for phrases while reranking is on, the best candidates ordered by the reranker.
 pub async fn search(state: &AppState, req: SearchRequest) -> Result<SearchResponse, ApiError> {
     let Some(plan) = query::plan(&req.query) else {
         return Err(ApiError::bad_request(
@@ -179,6 +192,8 @@ pub async fn search(state: &AppState, req: SearchRequest) -> Result<SearchRespon
             hits: Vec::new(),
             has_more: false,
             semantic_unavailable: None,
+            reranked: false,
+            rerank_unavailable: None,
         });
     }
     let trimmed = req.query.trim();
@@ -208,16 +223,66 @@ pub async fn search(state: &AppState, req: SearchRequest) -> Result<SearchRespon
     if let Some(ids) = semantic.ids {
         lists.push(("semantic", SEMANTIC_WEIGHT, ids));
     }
-    let (hits, has_more) = state
+
+    let (reranker, mut rerank_unavailable) = if req.rerank && query::is_phrase(semantic_query) {
+        match rerank::load(state).await {
+            Ok(active) => (active, None),
+            Err(err) => {
+                tracing::warn!("reranking skipped: {}", err.message);
+                (None, Some("internal"))
+            }
+        }
+    } else {
+        (None, None)
+    };
+    let candidates = reranker.as_ref().map_or(0, |active| active.candidates);
+    // One hit beyond the page tells whether there is a next one.
+    let count = (offset + limit + 1).max(candidates);
+    let mut ranked = state
         .db
-        .read(move |conn| ranked_hits(conn, &plan, &lists, limit, offset))
+        .read(move |conn| ranked(conn, &plan, &lists, count))
         .await?;
+    let mut reranked = false;
+    if let Some(active) = &reranker {
+        let head_len = candidates.min(ranked.len());
+        if head_len > 1 {
+            let head: Vec<Ranked> = ranked.drain(..head_len).collect();
+            let (head, documents) = state
+                .db
+                .read(move |conn| {
+                    let documents = rerank_documents(conn, &head)?;
+                    Ok::<_, rusqlite::Error>((head, documents))
+                })
+                .await?;
+            let ids: Vec<i64> = head.iter().map(|entry| entry.id).collect();
+            let head = match rerank::order(state, active, semantic_query, &ids, &documents).await {
+                Ok(order) => {
+                    reranked = true;
+                    let mut by_id: HashMap<i64, Ranked> =
+                        head.into_iter().map(|entry| (entry.id, entry)).collect();
+                    order.iter().filter_map(|id| by_id.remove(id)).collect()
+                }
+                Err(reason) => {
+                    rerank_unavailable = Some(reason);
+                    head
+                }
+            };
+            ranked.splice(0..0, head);
+        }
+    }
+
+    let has_more = ranked.len() > offset + limit;
+    ranked.truncate(offset + limit);
+    ranked.drain(..offset.min(ranked.len()));
+    let hits = state.db.read(move |conn| hits(conn, ranked)).await?;
     Ok(SearchResponse {
         mode,
         terms,
         hits,
         has_more,
         semantic_unavailable: semantic.unavailable,
+        reranked,
+        rerank_unavailable,
     })
 }
 
@@ -253,24 +318,30 @@ fn lexical_lists(
     Ok(lists)
 }
 
-/// `lists` fused, weighted by priors and capped per file; `limit` hits after the first `offset`,
-/// and whether another hit follows them.
-fn ranked_hits(
+/// A candidate hit before its content is read.
+struct Ranked {
+    id: i64,
+    chunk: ChunkMeta,
+    score: f64,
+    channels: Vec<&'static str>,
+}
+
+/// `lists` fused, weighted by priors and capped per file: the best `count` candidates.
+fn ranked(
     conn: &Connection,
     plan: &QueryPlan,
     lists: &[(&'static str, f64, Vec<i64>)],
-    limit: usize,
-    offset: usize,
-) -> rusqlite::Result<(Vec<SearchHit>, bool)> {
+    count: usize,
+) -> rusqlite::Result<Vec<Ranked>> {
     let fused = fuse::fuse(lists);
     let ids: Vec<i64> = fused.iter().map(|(id, _, _)| *id).collect();
-    let meta = chunk_meta(conn, &ids)?;
+    let mut meta = chunk_meta(conn, &ids)?;
     let exempt_tests = plan
         .terms
         .iter()
         .any(|term| matches!(term.as_str(), "test" | "tests" | "spec"));
 
-    let mut ranked: Vec<(i64, f64, Vec<&'static str>)> = fused
+    let mut scored: Vec<(i64, f64, Vec<&'static str>)> = fused
         .into_iter()
         .filter_map(|(id, mut score, channels)| {
             let chunk = meta.get(&id)?;
@@ -283,36 +354,57 @@ fn ranked_hits(
             Some((id, score, channels))
         })
         .collect();
-    ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
 
-    // One hit beyond the page tells whether there is a next one.
-    let wanted = offset + limit + 1;
     let mut per_file: HashMap<i64, usize> = HashMap::new();
-    let mut selected: Vec<(&ChunkMeta, f64, Vec<&'static str>)> = Vec::new();
-    for (id, score, channels) in ranked {
-        let Some(chunk) = meta.get(&id) else {
+    let mut out = Vec::new();
+    for (id, score, channels) in scored {
+        let Some(chunk) = meta.remove(&id) else {
             continue;
         };
-        let count = per_file.entry(chunk.file_id).or_insert(0);
-        if *count >= MAX_HITS_PER_FILE {
+        let in_file = per_file.entry(chunk.file_id).or_insert(0);
+        if *in_file >= MAX_HITS_PER_FILE {
             continue;
         }
-        *count += 1;
-        selected.push((chunk, score, channels));
-        if selected.len() == wanted {
+        *in_file += 1;
+        out.push(Ranked {
+            id,
+            chunk,
+            score,
+            channels,
+        });
+        if out.len() == count {
             break;
         }
     }
-    let has_more = selected.len() == wanted;
-    selected.truncate(offset + limit);
-    selected.drain(..offset.min(selected.len()));
+    Ok(out)
+}
 
-    let mut repo_ids: Vec<i64> = selected.iter().map(|(chunk, _, _)| chunk.repo_id).collect();
+/// What the reranker reads of each candidate: path, symbol path and content, like the embeddings.
+fn rerank_documents(conn: &Connection, candidates: &[Ranked]) -> rusqlite::Result<Vec<String>> {
+    candidates
+        .iter()
+        .map(|entry| {
+            let chunk = &entry.chunk;
+            let content = chunk_text(conn, chunk.file_id, chunk.start_byte, chunk.end_byte)?;
+            Ok(store::embedding_input(
+                &chunk.path,
+                &chunk.symbol_path,
+                &content,
+            ))
+        })
+        .collect()
+}
+
+/// The hits of `page`, with their content.
+fn hits(conn: &Connection, page: Vec<Ranked>) -> rusqlite::Result<Vec<SearchHit>> {
+    let mut repo_ids: Vec<i64> = page.iter().map(|entry| entry.chunk.repo_id).collect();
     repo_ids.sort_unstable();
     repo_ids.dedup();
     let repository_names = repositories::full_names(conn, &repo_ids)?;
-    let mut hits = Vec::with_capacity(selected.len());
-    for (chunk, score, matched_by) in selected {
+    let mut hits = Vec::with_capacity(page.len());
+    for entry in page {
+        let chunk = &entry.chunk;
         let Some(repository) = repository_names.get(&chunk.repo_id) else {
             continue;
         };
@@ -327,11 +419,11 @@ fn ranked_hits(
             start_line: chunk.start_line,
             end_line: chunk.end_line,
             content,
-            score,
-            matched_by,
+            score: entry.score,
+            matched_by: entry.channels,
         });
     }
-    Ok((hits, has_more))
+    Ok(hits)
 }
 
 /// Everything about a hit's chunk except its content.

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { api, errorMessage, type Repository, type SearchHit, type SearchLanguages, type SearchResult, type SemanticUnavailable } from '../api';
+import { api, errorMessage, type RerankSettings, type RerankUnavailable, type Repository, type SearchHit, type SearchLanguages, type SearchResult, type SemanticUnavailable } from '../api';
 import { CodeBlock } from '../components/CodeBlock';
-import { Field } from '../components/Field';
+import { Choice, Field } from '../components/Field';
 import { LoadState } from '../components/LoadState';
 import { Notice, PageHeader } from '../components/Shell';
 import { useEmbeddings } from '../components/StatusBlock';
@@ -12,6 +12,13 @@ import { plural } from '../format';
 const SEMANTIC_REASON: Record<SemanticUnavailable, string> = {
   timeout: 'timed out',
   provider_error: 'the embeddings provider failed',
+  internal: 'internal error',
+};
+
+const RERANK_REASON: Record<RerankUnavailable, string> = {
+  timeout: 'the reranker timed out',
+  rate_limited: 'the reranker is limiting requests',
+  provider_error: 'the reranker failed',
   internal: 'internal error',
 };
 
@@ -50,19 +57,23 @@ export function Playground() {
   const repos = useApi<Repository[]>('/api/repositories');
   const languages = useApi<SearchLanguages>('/api/search/languages');
   const embeddingsOn = useEmbeddings().on;
+  const rerankOn = useApi<RerankSettings>('/api/settings/rerank').data?.enabled ?? false;
   const [params, setParams] = useSearchParams();
   // The URL holds the executed search, so reload, links and back/forward show it again.
   const q = params.get('q')?.trim() ?? '';
   const repoParam = params.get('repo') ?? '';
   const langParam = params.get('lang') ?? '';
   const pathParam = params.get('path') ?? '';
+  // `rerank=0`: the same search without the reranker, to compare.
+  const rerankParam = params.get('rerank') === '0' ? '0' : '';
 
   const [query, setQuery] = useState(q);
   const [repoId, setRepoId] = useState(repoParam);
   const [language, setLanguage] = useState(langParam);
   const [pathPrefix, setPathPrefix] = useState(pathParam);
+  const [rerank, setRerank] = useState(rerankParam !== '0');
   // The inputs follow the URL when it changes (back/forward, submit).
-  const urlKey = JSON.stringify([q, repoParam, langParam, pathParam]);
+  const urlKey = JSON.stringify([q, repoParam, langParam, pathParam, rerankParam]);
   const [inputsFor, setInputsFor] = useState(urlKey);
   if (inputsFor !== urlKey) {
     setInputsFor(urlKey);
@@ -70,11 +81,12 @@ export function Playground() {
     setRepoId(repoParam);
     setLanguage(langParam);
     setPathPrefix(pathParam);
+    setRerank(rerankParam !== '0');
   }
 
   // `run` changes on every submit, so submitting an unchanged search searches again.
   const [run, setRun] = useState(0);
-  const searchKey = JSON.stringify([q, repoParam, langParam, pathParam, run]);
+  const searchKey = JSON.stringify([q, repoParam, langParam, pathParam, rerankParam, run]);
   const [settled, setSettled] = useState<Settled | null>(null);
   const requestCount = useRef(0);
 
@@ -88,6 +100,7 @@ export function Playground() {
         repositoryIds: repoParam ? [Number(repoParam)] : undefined,
         languages: langParam ? [langParam] : undefined,
         pathPrefix: pathParam.trim() || undefined,
+        rerank: rerankParam === '0' ? false : undefined,
       })
       .then(
         (result) => {
@@ -97,7 +110,7 @@ export function Playground() {
           if (current === requestCount.current) setSettled({ key: searchKey, result: null, error: errorMessage(e) });
         },
       );
-  }, [searchKey, q, repoParam, langParam, pathParam]);
+  }, [searchKey, q, repoParam, langParam, pathParam, rerankParam]);
 
   const busy = q !== '' && settled?.key !== searchKey;
   const shown = q !== '' ? settled : null;
@@ -115,14 +128,15 @@ export function Playground() {
     if (repoId) next.set('repo', repoId);
     if (language) next.set('lang', language);
     if (pathPrefix.trim()) next.set('path', pathPrefix.trim());
+    if (rerankOn && !rerank) next.set('rerank', '0');
     // Pushing the unchanged URL would only add a duplicate history entry.
     if (next.toString() !== params.toString()) setParams(next);
     // Changed values start the search through the effect; the same search again needs `run`.
-    if (trimmed === q && repoId === repoParam && language === langParam && pathPrefix.trim() === pathParam) setRun((n) => n + 1);
+    else setRun((n) => n + 1);
   }
 
   // One permanent live region, so the first result count is announced too. Errors are announced by their notice.
-  const status = busy ? 'Searching…' : result ? `${plural(result.results.length, 'result')}, ${result.mode} search` : '';
+  const status = busy ? 'Searching…' : result ? `${plural(result.results.length, 'result')}, ${result.mode} search${result.reranked ? ', reranked' : ''}` : '';
 
   return (
     <div className="sl-page">
@@ -174,6 +188,11 @@ export function Playground() {
           <Field label="Path prefix">
             {(props) => <input {...props} className="sl-input sl-input-mono" value={pathPrefix} onChange={(e) => setPathPrefix(e.target.value)} placeholder="src/" autoComplete="off" spellCheck={false} />}
           </Field>
+          {rerankOn ? (
+            <div className="sl-filter-choice">
+              <Choice type="checkbox" checked={rerank} onChange={setRerank} label="Rerank results" />
+            </div>
+          ) : null}
         </div>
       </form>
 
@@ -190,6 +209,7 @@ export function Playground() {
       {result?.mode === 'lexical' && result.semanticUnavailable ? (
         <Notice>Search by meaning was not available for this search ({SEMANTIC_REASON[result.semanticUnavailable]}). These are keyword results.</Notice>
       ) : null}
+      {result?.rerankUnavailable ? <Notice>Reranking was not available for this search ({RERANK_REASON[result.rerankUnavailable]}). These results keep their own order.</Notice> : null}
       {result?.mode === 'lexical' && !result.semanticUnavailable && !embeddingsOn ? (
         <p className="sl-muted">
           Keyword search only. Search by meaning needs embeddings:{' '}

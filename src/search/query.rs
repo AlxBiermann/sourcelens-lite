@@ -54,6 +54,14 @@ fn is_code_like(word: &str) -> bool {
         || word.chars().skip(1).any(char::is_uppercase)
 }
 
+/// Two or more words, at least one of them a plain word: a phrase or question that a reranker can
+/// order better. A search for one name or keyword keeps the order of the symbol and text channels.
+pub fn is_phrase(query: &str) -> bool {
+    let mut words = query.split_whitespace();
+    let plain = words.clone().any(|word| !is_code_like(word));
+    plain && words.nth(1).is_some()
+}
+
 /// `None` when the query has no usable token.
 pub fn plan(query: &str) -> Option<QueryPlan> {
     let query: String = query.trim().chars().take(MAX_QUERY_CHARS).collect();

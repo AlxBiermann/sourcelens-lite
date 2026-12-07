@@ -47,20 +47,29 @@ pub struct Embedder {
 
 /// A pause after the provider answered 429, shared by every request that holds the gate: one rate
 /// limit holds back all running jobs instead of each of them running into it on its own.
-#[derive(Default)]
 pub struct RateGate {
+    /// Named in the log: "embedding", "rerank".
+    provider: &'static str,
     until: Mutex<Option<Instant>>,
 }
 
 impl RateGate {
+    pub fn new(provider: &'static str) -> Self {
+        Self {
+            provider,
+            until: Mutex::new(None),
+        }
+    }
+
     /// Extends the pause to at least `delay` from now.
-    fn pause(&self, delay: Duration) {
+    pub(crate) fn pause(&self, delay: Duration) {
         let until = Instant::now() + delay;
         let mut current = lock(&self.until);
         if current.is_none_or(|current| current < until) {
             *current = Some(until);
             tracing::info!(
-                "embedding provider rate limit: pausing requests for {} s",
+                "{} provider rate limit: pausing requests for {} s",
+                self.provider,
                 delay.as_secs()
             );
         }
@@ -128,7 +137,7 @@ impl Embedder {
             model: model.to_string(),
             api_key,
             request_dimensions,
-            gate: Arc::new(RateGate::default()),
+            gate: Arc::new(RateGate::new("embedding")),
             rate_limit_patience: Duration::ZERO,
         }
     }
@@ -330,7 +339,7 @@ fn jitter() -> Duration {
 
 /// The status plus the JSON `error.message` field. Nothing else of the body is passed on: the base
 /// URL can point anywhere, and the body must not turn the connection test into a way to read it.
-fn error_message(status: StatusCode, body: &str) -> String {
+pub(crate) fn error_message(status: StatusCode, body: &str) -> String {
     let message = serde_json::from_str::<serde_json::Value>(body)
         .ok()
         .and_then(|v| {

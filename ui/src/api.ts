@@ -122,6 +122,29 @@ export type EmbeddingSettingsInput = {
 
 export type EmbeddingTestResult = { ok: true; dimensions: number; latencyMs: number } | { ok: false; error: string };
 
+export type RerankSettings = {
+  enabled: boolean;
+  baseUrl: string;
+  model: string;
+  /** Best candidates of a search that the reranker orders. */
+  candidates: number;
+  apiKeySet: boolean;
+  /** Searches sent to the reranker today (UTC) and in the last 30 days; cached ones not counted. */
+  rerankedToday: number;
+  rerankedLast30Days: number;
+};
+
+export type RerankSettingsInput = {
+  enabled: boolean;
+  baseUrl: string;
+  model: string;
+  candidates: number;
+  apiKey?: string;
+  clearApiKey?: boolean;
+};
+
+export type RerankTestResult = { ok: true; latencyMs: number } | { ok: false; error: string };
+
 export type GithubSettings = {
   source: 'manifest' | 'env';
   slug: string;
@@ -197,6 +220,7 @@ export type SearchHit = {
 };
 
 export type SemanticUnavailable = 'timeout' | 'provider_error' | 'internal';
+export type RerankUnavailable = 'timeout' | 'rate_limited' | 'provider_error' | 'internal';
 
 export type SearchResult = {
   mode: 'lexical' | 'hybrid';
@@ -206,6 +230,10 @@ export type SearchResult = {
   hasMore: boolean;
   /** Why search by meaning was skipped although embeddings are on. */
   semanticUnavailable?: SemanticUnavailable;
+  /** The reranker ordered the best candidates. */
+  reranked: boolean;
+  /** Why a search that reranking applies to kept its own order. */
+  rerankUnavailable?: RerankUnavailable;
 };
 
 export type SearchLanguages = { languages: string[] };

@@ -230,6 +230,7 @@ async fn lexical_relevance_floor() {
                 },
                 limit: Some(K),
                 offset: 0,
+                rerank: false,
             },
         )
         .await

@@ -108,6 +108,16 @@
             contributes a limited number of candidates, so a broad query can run out of results
             before offset 40.
           </p>
+          <p>
+            With reranking on (Settings → Reranking), a query of two or more words, at least one of
+            them a plain word, goes one step further: the best candidates (40 by default) go with
+            their path and code to a reranker behind the Cohere rerank API, for example Cohere or a
+            LiteLLM gateway, which puts the ones that answer the query first. A search for one name
+            or keyword keeps its order. The response then says <code>reranked: true</code>; when the
+            reranker fails, times out or limits requests, the search keeps its own order and names
+            the reason (<code>rerankUnavailable</code>). Providers usually bill per reranked search;
+            a repeated search and the next page come from a cache.
+          </p>
 
           <h2 id="results">Results</h2>
           <p>

@@ -11,7 +11,9 @@ use crate::github::app::GitHub;
 use crate::http::oauth_server::PendingCode;
 use crate::index::embedder::RateGate;
 use crate::rate::RateLimiter;
-use crate::search::vector::QueryVectorCache;
+use crate::search::cache::FifoCache;
+use crate::search::rerank::{RerankOrder, RERANK_CACHE_ENTRIES};
+use crate::search::vector::QUERY_VECTOR_CACHE_ENTRIES;
 
 pub const SECS_PER_DAY: i64 = 86_400;
 
@@ -47,12 +49,16 @@ pub struct AppState {
     /// Exhaustive searches running at once; owned by `search::grep`.
     pub grep_slots: Arc<tokio::sync::Semaphore>,
     /// Embedded search queries by vector fingerprint; owned by `search::vector`.
-    pub query_vectors: Arc<Mutex<QueryVectorCache>>,
+    pub query_vectors: Arc<Mutex<FifoCache<Arc<[f32]>>>>,
     /// Pause after the embeddings provider answered 429, shared by every job and search; owned by
     /// `index::embedder`.
     pub embed_gate: Arc<RateGate>,
     /// Jobs that embed their chunks at once (`SOURCELENS_EMBED_CONCURRENCY`); owned by `index::jobs`.
     pub embed_slots: Arc<tokio::sync::Semaphore>,
+    /// Pause after the reranker answered 429; owned by `search::rerank`.
+    pub rerank_gate: Arc<RateGate>,
+    /// Reranked candidate orders by reranker, query and candidates; owned by `search::rerank`.
+    pub rerank_cache: Arc<Mutex<FifoCache<RerankOrder>>>,
 }
 
 impl AppState {
@@ -99,9 +105,11 @@ impl AppState {
             grep_slots: Arc::new(tokio::sync::Semaphore::new(
                 crate::search::grep::MAX_CONCURRENT,
             )),
-            query_vectors: Arc::new(Mutex::new(QueryVectorCache::default())),
-            embed_gate: Arc::new(RateGate::default()),
+            query_vectors: Arc::new(Mutex::new(FifoCache::new(QUERY_VECTOR_CACHE_ENTRIES))),
+            embed_gate: Arc::new(RateGate::new("embedding")),
             embed_slots,
+            rerank_gate: Arc::new(RateGate::new("rerank")),
+            rerank_cache: Arc::new(Mutex::new(FifoCache::new(RERANK_CACHE_ENTRIES))),
         })
     }
 }

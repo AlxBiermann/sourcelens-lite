@@ -1,6 +1,5 @@
 //! Semantic channel: sqlite-vec KNN over `vec_chunks`, partitioned by repository.
 
-use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +15,7 @@ const QUERY_EMBED_TIMEOUT: Duration = Duration::from_secs(5);
 /// Neighbours fetched per repository when a language or path filter drops some of them
 /// (sqlite-vec allows up to 4096).
 const FILTERED_K: usize = 1000;
-/// Query vectors kept in [`QueryVectorCache`].
+/// Query vectors kept in `AppState::query_vectors`.
 pub const QUERY_VECTOR_CACHE_ENTRIES: usize = 256;
 
 /// Outcome of the semantic channel.
@@ -38,38 +37,8 @@ impl Semantic {
     }
 }
 
-/// Embedded queries by `"{fingerprint}\n{query_prefix}{query}"`; the oldest entry goes first.
-#[derive(Default)]
-pub struct QueryVectorCache {
-    vectors: HashMap<String, Arc<[f32]>>,
-    /// Keys of `vectors` in insertion order.
-    order: VecDeque<String>,
-}
-
-impl QueryVectorCache {
-    pub fn get(&self, key: &str) -> Option<Arc<[f32]>> {
-        self.vectors.get(key).cloned()
-    }
-
-    /// Stores `vector` under `key`, dropping the oldest entry beyond
-    /// [`QUERY_VECTOR_CACHE_ENTRIES`].
-    pub fn put(&mut self, key: String, vector: Arc<[f32]>) {
-        if let Some(slot) = self.vectors.get_mut(&key) {
-            *slot = vector;
-            return;
-        }
-        if self.order.len() >= QUERY_VECTOR_CACHE_ENTRIES {
-            if let Some(oldest) = self.order.pop_front() {
-                self.vectors.remove(&oldest);
-            }
-        }
-        self.order.push_back(key.clone());
-        self.vectors.insert(key, vector);
-    }
-}
-
 /// Chunk ids nearest to the embedded query, filtered like the other channels. A query is embedded
-/// once per vector fingerprint; later searches take its vector from [`QueryVectorCache`].
+/// once per vector fingerprint; later searches take its vector from `AppState::query_vectors`.
 pub async fn search(state: &AppState, query: &str, filter: &Filter, limit: usize) -> Semantic {
     match state.db.read(store::vec_table_exists).await {
         Ok(true) => {}

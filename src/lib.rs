@@ -8,6 +8,7 @@ pub mod http;
 pub mod index;
 pub mod mcp;
 pub mod model;
+pub mod provider;
 pub mod rate;
 pub mod repositories;
 pub mod search;

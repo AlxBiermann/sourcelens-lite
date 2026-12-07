@@ -115,6 +115,9 @@ export function SettingsTabs({ owner }: { owner: boolean }) {
       <NavLink to="/settings/embeddings" className={tabClass}>
         Embeddings
       </NavLink>
+      <NavLink to="/settings/rerank" className={tabClass}>
+        Reranking
+      </NavLink>
       <NavLink to="/settings/github" className={tabClass}>
         GitHub
       </NavLink>

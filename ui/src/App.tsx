@@ -13,6 +13,7 @@ import { RepositoryDetail } from './pages/RepositoryDetail';
 import { SettingsEmbeddings } from './pages/SettingsEmbeddings';
 import { SettingsGithub } from './pages/SettingsGithub';
 import { SettingsMcpClients } from './pages/SettingsMcpClients';
+import { SettingsRerank } from './pages/SettingsRerank';
 import { SettingsMembers } from './pages/SettingsMembers';
 import { SettingsSso } from './pages/SettingsSso';
 import { SettingsSync } from './pages/SettingsSync';
@@ -111,6 +112,7 @@ export function App() {
         <Route path="/keys" element={<ApiKeys />} />
         <Route path="/settings" element={<Navigate to="/settings/embeddings" replace />} />
         <Route path="/settings/embeddings" element={<SettingsEmbeddings />} />
+        <Route path="/settings/rerank" element={<SettingsRerank />} />
         <Route path="/settings/github" element={<SettingsGithub />} />
         <Route path="/settings/sync" element={<SettingsSync />} />
         <Route path="/settings/mcp-clients" element={<SettingsMcpClients />} />
