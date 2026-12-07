@@ -2,7 +2,7 @@
 
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use futures_util::{stream, TryStreamExt};
 use reqwest::Url;
@@ -30,6 +30,8 @@ const MAX_DIMENSIONS: u32 = 8192;
 const MAX_INPUT_CHARS: usize = 8000;
 /// Provider requests in flight per embed phase.
 const EMBED_CONCURRENCY: usize = 4;
+/// How long one batch keeps retrying rate limits before the job fails.
+const RATE_LIMIT_PATIENCE: Duration = Duration::from_secs(10 * 60);
 const CONNECTION_TEST_INPUT: &str = "sourcelens connection test";
 
 /// The settings an owner edits.
@@ -123,6 +125,7 @@ impl Stored {
             self.api_key.clone(),
             config.request_dimensions,
         )
+        .with_rate_gate(state.embed_gate.clone(), RATE_LIMIT_PATIENCE)
     }
 }
 

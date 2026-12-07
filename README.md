@@ -225,6 +225,8 @@ ollama pull nomic-embed-text
 
 Changing the base URL, model, dimensions or document prefix re-embeds all chunks. Turning embeddings off keeps the stored vectors; search stops using them. If the provider fails during a search, that search falls back to `lexical` and the response names the reason (`semanticUnavailable`: `timeout`, `provider_error` or `internal`); the Playground shows it. Requests to the embeddings server do not follow redirects. The vectors of the last 256 distinct queries are kept in memory, so a repeated query does not call the provider again.
 
+When the provider answers `429 Too Many Requests`, SourceLens pauses every embedding request of every job for the `Retry-After` time (without one: 1, 2, 4 … up to 60 seconds) instead of letting each job run into the limit on its own. "Repositories" and the repository page show the pause and how long it lasts. A batch keeps retrying rate limits for up to 10 minutes before its job fails; "Sync now" then continues with the chunks that are still missing. Searches during the pause skip the semantic part (`provider_error`) instead of waiting.
+
 ## Sync
 
 Besides the `push` webhook, index jobs are queued by "Sync now" on a repository, by "Sync all" on "Repositories" (every connected repository; disconnected ones are skipped) and, for every connected repository, at each start. Every signed-in user can sync.

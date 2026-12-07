@@ -3,7 +3,7 @@ mod common;
 use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::extract::State;
 use axum::http::header::LOCATION;
@@ -18,7 +18,7 @@ use common::{
 use rusqlite::OptionalExtension;
 use serde_json::{json, Value};
 use sourcelens::index::embed::{self, EmbeddingConfig, EmbeddingSettingsInput};
-use sourcelens::index::embedder::{EmbedError, Embedder};
+use sourcelens::index::embedder::{EmbedError, Embedder, RateGate};
 use sourcelens::repositories::{self, Target};
 use sourcelens::search::{self, Filter, SearchRequest, SearchResponse};
 use sourcelens::state::AppState;
@@ -415,6 +415,51 @@ async fn embedder_gives_up_after_five_attempts() {
         .unwrap_err();
     assert!(matches!(err, EmbedError::Provider(_)), "{err:?}");
     assert_eq!(fake.request_count(), 5);
+}
+
+#[tokio::test]
+async fn embedder_retries_rate_limits_beyond_five_attempts_within_its_patience() {
+    let fake = Fake::start().await;
+    fake.script(&[(429, Some("0")); 7]);
+    let v = embedder(&fake, None, None)
+        .with_rate_gate(Arc::new(RateGate::default()), Duration::from_secs(30))
+        .embed(&strings(&["x"]))
+        .await
+        .unwrap();
+    assert_eq!(v.len(), 1);
+    assert_eq!(fake.request_count(), 8);
+}
+
+#[tokio::test]
+async fn rate_limit_pauses_every_embedder_sharing_the_gate() {
+    let fake = Fake::start().await;
+    fake.script(&[(429, Some("1"))]);
+    let gate = Arc::new(RateGate::default());
+    let first = embedder(&fake, None, None).with_rate_gate(gate.clone(), Duration::from_secs(30));
+    let second = embedder(&fake, None, None).with_rate_gate(gate, Duration::from_secs(30));
+    let started = Instant::now();
+    let other_job = async {
+        while fake.request_count() == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        // Give the 429 time to reach the gate.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        // A search query fails at once instead of running into the limit.
+        let query = second.embed_once(&strings(&["q"])).await;
+        assert!(matches!(query, Err(EmbedError::Provider(_))), "{query:?}");
+        assert_eq!(fake.request_count(), 1);
+        let vectors = second.embed(&strings(&["b"])).await;
+        (vectors, started.elapsed())
+    };
+    let first_inputs = strings(&["a"]);
+    let (limited, (other, other_done)) = tokio::join!(first.embed(&first_inputs), other_job);
+    limited.unwrap();
+    other.unwrap();
+    assert!(
+        other_done >= Duration::from_secs(1),
+        "the other embedder did not wait for the pause: {other_done:?}"
+    );
+    assert_eq!(fake.request_count(), 3);
 }
 
 #[tokio::test]
@@ -891,6 +936,32 @@ async fn failed_query_embedding_is_reported_and_not_cached() {
     assert_eq!(response.mode, "hybrid");
     assert_eq!(response.semantic_unavailable, None);
     assert_eq!(fake.request_count() - before, 2);
+}
+
+#[tokio::test]
+async fn rate_limited_query_pauses_searches_and_shows_in_the_settings() {
+    let tmp = TempDir::new().unwrap();
+    let state = new_state(&tmp, |_| {});
+    let fake = Fake::start().await;
+    let repo = embedded_sample(&state, &fake).await;
+    let app = sourcelens::http::router(state.clone());
+    let owner = owner_session(&state, "alex").await;
+    let (_, body, _) = api(&app, "GET", "/api/settings/embeddings", &owner, None).await;
+    assert!(body["pausedUntil"].is_null(), "{body}");
+
+    let before = fake.request_count();
+    fake.script(&[(429, Some("30"))]);
+    let response = search_repo(&state, repo, "frobnicate").await;
+    assert_eq!(response.semantic_unavailable, Some("provider_error"));
+    // During the pause, searches do not call the provider.
+    let response = search_repo(&state, repo, "zebra").await;
+    assert_eq!(response.semantic_unavailable, Some("provider_error"));
+    assert_eq!(fake.request_count() - before, 1);
+
+    let (_, body, _) = api(&app, "GET", "/api/settings/embeddings", &owner, None).await;
+    let until = body["pausedUntil"].as_i64().unwrap();
+    let now = sourcelens::state::now();
+    assert!((now + 29..=now + 31).contains(&until), "{until} vs {now}");
 }
 
 #[tokio::test]

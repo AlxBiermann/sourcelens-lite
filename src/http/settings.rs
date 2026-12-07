@@ -87,6 +87,8 @@ struct EmbeddingsView {
     embedded_chunks: i64,
     total_chunks: i64,
     failed_chunks: i64,
+    /// Unix seconds at which the pause after a provider rate limit ends; null when not paused.
+    paused_until: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reembed_repositories: Option<u32>,
 }
@@ -112,6 +114,10 @@ async fn embeddings_view(
         embedded_chunks,
         total_chunks,
         failed_chunks,
+        paused_until: state
+            .embed_gate
+            .paused_for()
+            .map(|left| now() + left.as_secs_f64().ceil() as i64),
         reembed_repositories,
     })
 }

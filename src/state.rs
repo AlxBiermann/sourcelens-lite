@@ -9,6 +9,7 @@ use crate::crypto::{random_hex, SecretKey};
 use crate::db::Db;
 use crate::github::app::GitHub;
 use crate::http::oauth_server::PendingCode;
+use crate::index::embedder::RateGate;
 use crate::rate::RateLimiter;
 use crate::search::vector::QueryVectorCache;
 
@@ -47,6 +48,9 @@ pub struct AppState {
     pub grep_slots: Arc<tokio::sync::Semaphore>,
     /// Embedded search queries by vector fingerprint; owned by `search::vector`.
     pub query_vectors: Arc<Mutex<QueryVectorCache>>,
+    /// Pause after the embeddings provider answered 429, shared by every job and search; owned by
+    /// `index::embedder`.
+    pub embed_gate: Arc<RateGate>,
 }
 
 impl AppState {
@@ -93,6 +97,7 @@ impl AppState {
                 crate::search::grep::MAX_CONCURRENT,
             )),
             query_vectors: Arc::new(Mutex::new(QueryVectorCache::default())),
+            embed_gate: Arc::new(RateGate::default()),
         })
     }
 }
