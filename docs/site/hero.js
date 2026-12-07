@@ -442,7 +442,10 @@ function startHero(hero) {
 
   function frame(now) {
     raf = 0;
-    const dt = Math.min(100, now - last);
+    // The rAF timestamp is the frame's start, which can precede the performance.now() taken in
+    // schedule(): never let time run backwards (a negative loopT has no call). At least 1 ms, as 0
+    // means "snap" to paint().
+    const dt = clamp(now - last, 1, 100);
     last = now;
     if (advancing()) loopT = (loopT + dt) % LOOP_MS;
     paint(dt);
