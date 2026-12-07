@@ -15,7 +15,7 @@ use crate::db::{delete_setting, get_setting, put_setting};
 use crate::error::{ApiError, ApiResult};
 use crate::index::embedder::Embedder;
 use crate::index::{jobs, store};
-use crate::model::{JobPhase, JobStatus, Trigger, EMBED_DONE, EMBED_PENDING, EMBED_REJECTED};
+use crate::model::{JobPhase, Trigger, EMBED_DONE, EMBED_PENDING, EMBED_REJECTED};
 use crate::repositories;
 use crate::state::AppState;
 
@@ -283,20 +283,30 @@ enum BatchOutcome {
     SettingsChanged,
 }
 
-/// Embeds every pending chunk of the repository. Returns the number of chunks embedded.
-///
-/// Stops early, with the remaining chunks still pending, when the settings change or another job of
-/// the repository is queued; fails with "Repository was disconnected." when the repository leaves
-/// the `connected` state.
-pub async fn embed_pending(state: &AppState, repo_id: i64, job_id: i64) -> ApiResult<u32> {
+/// Before a job waits for an embedding slot: moves it to `embed_wait` with the number of chunks it
+/// will embed. `false` when there is nothing to embed or another job of the repository is queued.
+pub(crate) async fn enter_wait(state: &AppState, repo_id: i64, job_id: i64) -> ApiResult<bool> {
     let stored = stored(state).await?;
+    enter_phase(state, &stored, repo_id, job_id, JobPhase::EmbedWait).await
+}
+
+/// Moves the job to `phase` with the number of pending chunks of the repository. `false`, with the
+/// job unchanged, when embeddings are off or another job of the repository is queued, and for
+/// `embed_wait` also when nothing is pending.
+async fn enter_phase(
+    state: &AppState,
+    stored: &Stored,
+    repo_id: i64,
+    job_id: i64,
+    phase: JobPhase,
+) -> ApiResult<bool> {
     if !stored.settings.config.enabled || !state.db.read(store::vec_table_exists).await? {
-        return Ok(0);
+        return Ok(false);
     }
-    let started = state
+    let entered = state
         .db
         .write(move |conn| {
-            if queued_job_exists(conn, repo_id)? {
+            if jobs::queued_job_exists(conn, repo_id)? {
                 return Ok::<_, rusqlite::Error>(false);
             }
             let total: i64 = conn.query_row(
@@ -304,14 +314,27 @@ pub async fn embed_pending(state: &AppState, repo_id: i64, job_id: i64) -> ApiRe
                 params![repo_id, EMBED_PENDING],
                 |row| row.get(0),
             )?;
+            if total == 0 && phase == JobPhase::EmbedWait {
+                return Ok(false);
+            }
             conn.execute(
                 "UPDATE jobs SET phase = ?3, embed_total = ?1, embed_done = 0 WHERE id = ?2",
-                params![total, job_id, JobPhase::Embed],
+                params![total, job_id, phase],
             )?;
             Ok(true)
         })
         .await?;
-    if !started {
+    Ok(entered)
+}
+
+/// Embeds every pending chunk of the repository. Returns the number of chunks embedded.
+///
+/// Stops early, with the remaining chunks still pending, when the settings change or another job of
+/// the repository is queued; fails with "Repository was disconnected." when the repository leaves
+/// the `connected` state.
+pub async fn embed_pending(state: &AppState, repo_id: i64, job_id: i64) -> ApiResult<u32> {
+    let stored = stored(state).await?;
+    if !enter_phase(state, &stored, repo_id, job_id, JobPhase::Embed).await? {
         return Ok(0);
     }
 
@@ -365,11 +388,6 @@ pub async fn embed_pending(state: &AppState, repo_id: i64, job_id: i64) -> ApiRe
         }
     }
     Ok(embedded)
-}
-
-fn queued_job_exists(conn: &Connection, repo_id: i64) -> rusqlite::Result<bool> {
-    conn.prepare_cached("SELECT 1 FROM jobs WHERE repo_id = ?1 AND status = ?2")?
-        .exists(params![repo_id, JobStatus::Queued])
 }
 
 /// Whether the vectors of `run` still match the stored settings: same fingerprint, still enabled.
@@ -437,7 +455,7 @@ fn store_batch(
         "UPDATE jobs SET embed_done = embed_done + ?1 WHERE id = ?2",
         params![ids.len() as i64, run.job_id],
     )?;
-    let hand_over = queued_job_exists(&tx, run.repo_id)?;
+    let hand_over = jobs::queued_job_exists(&tx, run.repo_id)?;
     tx.commit()?;
     Ok(if hand_over {
         BatchOutcome::StoredAndYield(embedded)

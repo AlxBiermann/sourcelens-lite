@@ -13,6 +13,7 @@ const DEFAULT_BIND: &str = "0.0.0.0:3000";
 const DEV_DEFAULT_BIND: &str = "127.0.0.1:3000";
 const DEFAULT_DATA_DIR: &str = "./data";
 const DEFAULT_INDEX_CONCURRENCY: usize = 2;
+const DEFAULT_EMBED_CONCURRENCY: usize = 2;
 const DEFAULT_MAX_FILE_BYTES: u64 = 1_048_576;
 const DEFAULT_MAX_ARCHIVE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const DEFAULT_GITHUB_API_URL: &str = "https://api.github.com";
@@ -33,6 +34,8 @@ pub struct Config {
     pub data_dir: PathBuf,
     pub secret_key: Option<[u8; 32]>,
     pub index_concurrency: usize,
+    /// Index jobs that embed their chunks at once; the others wait after indexing.
+    pub embed_concurrency: usize,
     pub max_file_bytes: u64,
     /// Largest repository tarball an index job downloads.
     pub max_archive_bytes: u64,
@@ -77,6 +80,13 @@ impl Config {
                 .filter(|n| *n >= 1)
                 .ok_or("SOURCELENS_INDEX_CONCURRENCY must be a positive integer")?;
         }
+        if let Some(n) = var("SOURCELENS_EMBED_CONCURRENCY") {
+            cfg.embed_concurrency = n
+                .parse::<usize>()
+                .ok()
+                .filter(|n| *n >= 1)
+                .ok_or("SOURCELENS_EMBED_CONCURRENCY must be a positive integer")?;
+        }
         if let Some(n) = var("SOURCELENS_MAX_FILE_BYTES") {
             cfg.max_file_bytes = positive("SOURCELENS_MAX_FILE_BYTES", &n)?;
         }
@@ -97,6 +107,7 @@ impl Config {
             data_dir: data_dir.to_path_buf(),
             secret_key: None,
             index_concurrency: DEFAULT_INDEX_CONCURRENCY,
+            embed_concurrency: DEFAULT_EMBED_CONCURRENCY,
             max_file_bytes: DEFAULT_MAX_FILE_BYTES,
             max_archive_bytes: DEFAULT_MAX_ARCHIVE_BYTES,
             dev_origin: None,

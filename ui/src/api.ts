@@ -27,7 +27,8 @@ export function handle(user: Pick<SessionUser, 'login' | 'provider'>): string {
 
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
 export type JobTrigger = 'connect' | 'webhook' | 'manual' | 'startup' | 'settings' | 'schedule';
-export type JobPhase = 'resolve' | 'index' | 'embed';
+/** `embed_wait`: indexed, waiting for a free embedding slot. */
+export type JobPhase = 'resolve' | 'index' | 'embed_wait' | 'embed';
 
 export type Job = {
   id: number;

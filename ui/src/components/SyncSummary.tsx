@@ -7,7 +7,8 @@ import { progressStatus } from './JobProgress';
 /** Progress of every running and waiting job, above the repository list. */
 export function SyncSummary({ repos, embeddingsOn, pausedUntil }: { repos: Repository[]; embeddingsOn: boolean; pausedUntil: number | null }) {
   const active = repos.filter((repo) => repo.activeJob !== null);
-  const running = active.filter((repo) => repo.activeJob?.status === 'running').length;
+  // Jobs waiting for an embedding slot count as waiting, like queued ones.
+  const running = active.filter((repo) => repo.activeJob?.status === 'running' && repo.activeJob.phase !== 'embed_wait').length;
   const waiting = active.length - running;
   // Speed from the embedded chunks of every repository: it does not jump when a job finishes.
   const embedded = repos.reduce((sum, repo) => sum + repo.embeddedCount, 0);

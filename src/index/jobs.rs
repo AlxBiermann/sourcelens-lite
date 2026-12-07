@@ -1,10 +1,11 @@
 use std::time::Duration;
 
 use rusqlite::{params, Connection, OptionalExtension};
+use tokio::sync::OwnedSemaphorePermit;
 
 use crate::error::{ApiError, ApiResult};
 use crate::index::pipeline::{self, ClaimedJob, JobOutcome};
-use crate::index::store;
+use crate::index::{embed, store};
 use crate::model::{JobStatus, RepoState, Trigger};
 use crate::repositories::{self, CONNECTED_IDS};
 use crate::state::{now, AppState};
@@ -104,7 +105,9 @@ pub async fn recover_and_reconcile(state: &AppState) -> ApiResult<()> {
     Ok(())
 }
 
-/// Starts `cfg.index_concurrency` workers that run queued jobs until the process exits.
+/// Starts `cfg.index_concurrency` workers that run queued jobs until the process exits. A job with
+/// chunks to embed moves on to one of `cfg.embed_concurrency` embedding slots, so long embeddings
+/// do not hold up checking and indexing other repositories.
 pub fn spawn_workers(state: AppState) {
     for worker in 0..state.cfg.index_concurrency {
         let state = state.clone();
@@ -123,7 +126,7 @@ pub fn spawn_workers(state: AppState) {
                 }
                 let mut notified = std::pin::pin!(state.job_notify.notified());
                 notified.as_mut().enable();
-                match step(&state).await {
+                match step(&state, true).await {
                     Ok(true) => {}
                     Ok(false) => {
                         let _ = tokio::time::timeout(IDLE_POLL, notified).await;
@@ -139,9 +142,16 @@ pub fn spawn_workers(state: AppState) {
     }
 }
 
-/// Claims one queued job, runs it and records the result. `false` when nothing was claimable.
+/// Claims one queued job, runs it to the end, embedding included, and records the result. `false`
+/// when nothing was claimable.
 pub async fn run_next(state: &AppState) -> ApiResult<bool> {
-    step(state).await.map_err(|err| err.error)
+    step(state, false).await.map_err(|err| err.error)
+}
+
+/// Whether the repository has a queued job, which takes over from a running one.
+pub(crate) fn queued_job_exists(conn: &Connection, repo_id: i64) -> rusqlite::Result<bool> {
+    conn.prepare_cached("SELECT 1 FROM jobs WHERE repo_id = ?1 AND status = ?2")?
+        .exists(params![repo_id, JobStatus::Queued])
 }
 
 struct StepError {
@@ -159,20 +169,36 @@ impl From<ApiError> for StepError {
     }
 }
 
-async fn step(state: &AppState) -> Result<bool, StepError> {
+/// Claims one queued job and runs it. With `hand_off`, a job with chunks to embed is left to
+/// [`embed_in_background`] after indexing and this returns at once.
+async fn step(state: &AppState, hand_off: bool) -> Result<bool, StepError> {
     let Some(job) = claim(state).await? else {
         return Ok(false);
     };
     let (job_id, repo_id, trigger) = (job.id, job.repo_id, job.trigger);
     let task_state = state.clone();
     // A separate task so a panic inside the pipeline fails the job instead of killing the worker.
-    let result = match tokio::spawn(async move { pipeline::run_job(&task_state, job).await }).await
+    let result = match tokio::spawn(
+        async move { run_until_embed(&task_state, job, hand_off).await },
+    )
+    .await
     {
         Ok(result) => result,
         Err(err) => Err(ApiError::internal(format!(
             "index job {job_id} aborted: {err}"
         ))),
     };
+    if let Ok((outcome, true)) = result {
+        tokio::spawn(embed_in_background(
+            state.clone(),
+            job_id,
+            repo_id,
+            trigger,
+            outcome,
+        ));
+        return Ok(true);
+    }
+    let result = result.map(|(outcome, _)| outcome);
     if let Err(err) = &result {
         tracing::warn!(job_id, repo_id, "index job failed: {}", job_error(err));
     }
@@ -183,6 +209,94 @@ async fn step(state: &AppState) -> Result<bool, StepError> {
             unfinished_job: Some(job_id),
         })?;
     Ok(true)
+}
+
+/// Indexes the job's commit, then embeds its chunks, or with `hand_off` moves a job with chunks to
+/// embed to `embed_wait` and returns `true` for it.
+async fn run_until_embed(
+    state: &AppState,
+    job: ClaimedJob,
+    hand_off: bool,
+) -> ApiResult<(JobOutcome, bool)> {
+    let (job_id, repo_id) = (job.id, job.repo_id);
+    let mut outcome = pipeline::index_job(state, job).await?;
+    if hand_off {
+        let wait = embed::enter_wait(state, repo_id, job_id).await?;
+        return Ok((outcome, wait));
+    }
+    outcome.embedded = embed::embed_pending(state, repo_id, job_id).await?;
+    Ok((outcome, false))
+}
+
+/// Waits for an embedding slot, embeds the job's chunks and records the result.
+async fn embed_in_background(
+    state: AppState,
+    job_id: i64,
+    repo_id: i64,
+    trigger: Trigger,
+    mut outcome: JobOutcome,
+) {
+    let result = async {
+        if let Some(_slot) = wait_for_embed_slot(&state, repo_id).await? {
+            let task_state = state.clone();
+            // A separate task so a panic fails the job instead of leaving it running.
+            outcome.embedded = match tokio::spawn(async move {
+                embed::embed_pending(&task_state, repo_id, job_id).await
+            })
+            .await
+            {
+                Ok(embedded) => embedded?,
+                Err(err) => {
+                    return Err(ApiError::internal(format!(
+                        "embedding of job {job_id} aborted: {err}"
+                    )))
+                }
+            };
+        }
+        Ok(outcome)
+    }
+    .await;
+    if let Err(err) = &result {
+        tracing::warn!(job_id, repo_id, "index job failed: {}", job_error(err));
+    }
+    if let Err(err) = finish(&state, job_id, repo_id, trigger, result).await {
+        tracing::error!(job_id, "saving the job result failed: {err}");
+        while let Err(err) = mark_failed(&state, job_id).await {
+            tracing::error!(job_id, "recording the job failure failed: {err}");
+            tokio::time::sleep(IDLE_POLL).await;
+        }
+    }
+}
+
+/// A free embedding slot, or `None` when the job should end without embedding: another job of the
+/// repository was queued (it embeds the chunks after its own index phase) or the repository is no
+/// longer connected.
+async fn wait_for_embed_slot(
+    state: &AppState,
+    repo_id: i64,
+) -> ApiResult<Option<OwnedSemaphorePermit>> {
+    // Created once, so the job keeps its place in the queue of the semaphore.
+    let mut acquire = std::pin::pin!(state.embed_slots.clone().acquire_owned());
+    loop {
+        let mut notified = std::pin::pin!(state.job_notify.notified());
+        notified.as_mut().enable();
+        let step_aside = state
+            .db
+            .read(move |conn| {
+                Ok::<_, rusqlite::Error>(
+                    queued_job_exists(conn, repo_id)?
+                        || !repositories::is_connected(conn, repo_id)?,
+                )
+            })
+            .await?;
+        if step_aside {
+            return Ok(None);
+        }
+        tokio::select! {
+            slot = &mut acquire => return Ok(Some(slot.map_err(ApiError::internal)?)),
+            _ = tokio::time::timeout(IDLE_POLL, notified) => {}
+        }
+    }
 }
 
 /// Waits until no job of the repository is running, then deletes its index and row, one batch

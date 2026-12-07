@@ -2,7 +2,9 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -13,6 +15,7 @@ use common::{credentials, insert_repo_async, new_state, serve, INSTALLATION_ID};
 use serde_json::json;
 use sourcelens::config::Config;
 use sourcelens::crypto::git_blob_sha1;
+use sourcelens::index::embed::{self, EmbeddingConfig, EmbeddingSettingsInput};
 use sourcelens::index::jobs;
 use sourcelens::index::pipeline::{archive_threads_running, TARBALL_THRESHOLD};
 use sourcelens::model::Trigger;
@@ -1350,4 +1353,135 @@ async fn deleting_more_than_one_slice_of_files_works() {
         .query("SELECT chunk_count FROM repositories WHERE id = ?1")
         .await;
     assert_eq!(chunk_count, chunks);
+}
+
+// ── Embedding slots ──────────────────────────────────────────────────────────
+
+/// Embeddings provider that answers the first request (the connection test of the settings) and
+/// holds every later one until the test ends.
+async fn start_holding_provider() -> String {
+    let answered = Arc::new(AtomicBool::new(false));
+    let app = Router::new().route(
+        "/v1/embeddings",
+        post(move |Json(body): Json<serde_json::Value>| {
+            let answered = answered.clone();
+            async move {
+                if answered.swap(true, Ordering::SeqCst) {
+                    std::future::pending::<()>().await;
+                }
+                let inputs = body["input"].as_array().map_or(0, Vec::len);
+                let data: Vec<_> = (0..inputs)
+                    .map(|i| json!({ "index": i, "embedding": [1.0, 0.0, 0.0, 0.0] }))
+                    .collect();
+                Json(json!({ "data": data }))
+            }
+        }),
+    );
+    format!("{}/v1", serve(app).await)
+}
+
+#[tokio::test]
+async fn indexing_goes_on_while_every_embedding_slot_is_busy() {
+    let env = setup_with(|cfg| {
+        cfg.index_concurrency = 1;
+        cfg.embed_concurrency = 1;
+    })
+    .await;
+    env.fake().set_commit(
+        "c1",
+        &[("src/lib.rs", b"pub fn alpha() -> u32 {\n    1\n}\n")],
+    );
+    let other = insert_repo_async(&env.state, 1002, "acme/web", "connected").await;
+    let input = EmbeddingSettingsInput {
+        config: EmbeddingConfig {
+            enabled: true,
+            base_url: start_holding_provider().await,
+            model: "fake-embed".into(),
+            request_dimensions: None,
+            query_prefix: String::new(),
+            document_prefix: String::new(),
+            batch_size: 32,
+        },
+        api_key: None,
+        clear_api_key: None,
+    };
+    // Queues a job for both repositories.
+    embed::apply_settings(&env.state, input).await.unwrap();
+    jobs::spawn_workers(env.state.clone());
+
+    // The first job holds the only embedding slot on a request that never ends; the only index
+    // worker still indexes the second repository, which then waits for the slot.
+    let commit = Some("c1".to_string());
+    let expected = vec![
+        Some((commit.clone(), Some("embed".to_string()))),
+        Some((commit, Some("embed_wait".to_string()))),
+    ];
+    let mut rows = Vec::new();
+    for _ in 0..100 {
+        rows.clear();
+        for repo in [env.repo_id, other] {
+            let row: Option<(Option<String>, Option<String>)> = env
+                .state
+                .db
+                .read(move |conn| {
+                    use rusqlite::OptionalExtension;
+                    conn.query_row(
+                        "SELECT r.indexed_commit, j.phase FROM repositories r
+                         JOIN jobs j ON j.repo_id = r.id AND j.status = 'running'
+                         WHERE r.id = ?1",
+                        [repo],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
+                    )
+                    .optional()
+                })
+                .await
+                .unwrap();
+            rows.push(row);
+        }
+        if rows == expected {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(rows, expected);
+
+    // A new sync of the waiting repository takes over from its job.
+    let job_status = |job_id: i64| {
+        let state = env.state.clone();
+        async move {
+            state
+                .db
+                .read(move |conn| {
+                    conn.query_row("SELECT status FROM jobs WHERE id = ?1", [job_id], |row| {
+                        row.get::<_, String>(0)
+                    })
+                })
+                .await
+                .unwrap()
+        }
+    };
+    let waiting: i64 = env
+        .state
+        .db
+        .read(move |conn| {
+            conn.query_row(
+                "SELECT id FROM jobs WHERE repo_id = ?1 AND status = 'running'",
+                [other],
+                |row| row.get(0),
+            )
+        })
+        .await
+        .unwrap();
+    jobs::enqueue(&env.state, other, Trigger::Manual, None, false)
+        .await
+        .unwrap();
+    let mut status = job_status(waiting).await;
+    for _ in 0..100 {
+        if status != "running" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        status = job_status(waiting).await;
+    }
+    assert_eq!(status, "succeeded");
 }

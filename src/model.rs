@@ -90,10 +90,12 @@ text_enum! {
 }
 
 text_enum! {
-    /// `jobs.phase`.
+    /// `jobs.phase`. `embed_wait`: indexed, waiting for a free embedding slot
+    /// (`SOURCELENS_EMBED_CONCURRENCY`).
     JobPhase {
         Resolve => "resolve",
         Index => "index",
+        EmbedWait => "embed_wait",
         Embed => "embed",
     }
 }

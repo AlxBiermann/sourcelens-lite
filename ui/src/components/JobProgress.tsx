@@ -45,15 +45,16 @@ function steps(job: Job, embeddingsOn: boolean): Step[] {
   else if (job.filesTotal === 0) index = { name: 'Index files', state: 'skipped', detail: 'No file changes' };
   else index = { name: 'Index files', state: 'done', detail: `${count(job.filesTotal)} files` };
   if (!embeddingsOn) return [read, index];
-  const embed: Step =
-    phase === 'embed' && !waiting
-      ? {
-          name: 'Embed chunks',
-          state: 'running',
-          detail: `${count(job.embedDone)} of ${count(job.embedTotal)} chunks`,
-          share: job.embedDone / Math.max(job.embedTotal, 1),
-        }
-      : { name: 'Embed chunks', state: 'waiting', detail: 'Waiting' };
+  let embed: Step;
+  if (waiting || (phase !== 'embed' && phase !== 'embed_wait')) embed = { name: 'Embed chunks', state: 'waiting', detail: 'Waiting' };
+  else if (phase === 'embed_wait') embed = { name: 'Embed chunks', state: 'waiting', detail: `${count(job.embedTotal)} chunks, waiting for a free slot` };
+  else
+    embed = {
+      name: 'Embed chunks',
+      state: 'running',
+      detail: `${count(job.embedDone)} of ${count(job.embedTotal)} chunks`,
+      share: job.embedDone / Math.max(job.embedTotal, 1),
+    };
   return [read, index, embed];
 }
 
@@ -62,14 +63,14 @@ export function JobProgress({ job, embeddingsOn, pausedUntil }: { job: Job; embe
   const counting = job.status === 'running' && (job.phase === 'index' || job.phase === 'embed') ? job.phase : null;
   const done = counting === 'embed' ? job.embedDone : counting === 'index' ? job.filesDone : 0;
   const total = counting === 'embed' ? job.embedTotal : counting === 'index' ? job.filesTotal : 0;
-  // The phase began with the job when nothing ran before it: indexing, or embedding without new files.
-  const startsWithJob = counting === 'index' || (counting === 'embed' && job.filesTotal === 0);
-  const seedT = startsWithJob && job.startedAt !== null ? job.startedAt * 1000 : null;
+  // Indexing began with the job; embedding may have waited for a slot first, so it gets no seed.
+  const seedT = counting === 'index' && job.startedAt !== null ? job.startedAt * 1000 : null;
   const eta = useEta(counting ? `${job.id}:${counting}` : null, done, total, seedT);
 
   const status = progressStatus(eta, counting === 'embed' ? pausedUntil : null);
   let headline: string;
   if (job.status === 'queued') headline = 'Waiting to start';
+  else if (job.phase === 'embed_wait') headline = 'Waiting for other embeddings to finish';
   else if (counting === null) headline = 'Reading the branch';
   else headline = status.headline;
 

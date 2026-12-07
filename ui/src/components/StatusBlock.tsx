@@ -25,6 +25,7 @@ export function repoStatus(repo: Repository): RepoStatus {
 export function clampedProgress(job: Job, embeddingsOn: boolean): number {
   let share = 0;
   if (job.phase === 'embed') share = 60 + (40 * job.embedDone) / Math.max(job.embedTotal, 1);
+  else if (job.phase === 'embed_wait') share = 60;
   else if (job.phase === 'index') share = ((embeddingsOn ? 60 : 100) * job.filesDone) / Math.max(job.filesTotal, 1);
   return Math.min(100, Math.max(0, share));
 }
@@ -32,6 +33,7 @@ export function clampedProgress(job: Job, embeddingsOn: boolean): number {
 export function jobProgressText(job: Job): string {
   if (job.status === 'queued') return 'Waiting to index';
   if (job.phase === 'embed') return `Embedding ${count(job.embedDone)} of ${count(job.embedTotal)} chunks`;
+  if (job.phase === 'embed_wait') return `Waiting to embed ${count(job.embedTotal)} chunks`;
   if (job.phase === 'index') return `${count(job.filesDone)} of ${count(job.filesTotal)} files`;
   return 'Reading the branch';
 }

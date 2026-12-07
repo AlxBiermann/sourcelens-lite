@@ -14,8 +14,8 @@ use crate::db::Db;
 use crate::error::{ApiError, ApiResult, GitHubFailure};
 use crate::github::api::{self, RawTreeEntry};
 use crate::index::chunker::CHUNKER_VERSION;
+use crate::index::select;
 use crate::index::store::{self, PreparedFile, TreeEntry, DELETE_BATCH_FILES};
-use crate::index::{embed, select};
 use crate::model::{JobPhase, RepoState, SkipReason, Trigger};
 use crate::repositories::{self, RepoRow, Target};
 use crate::state::{now, AppState};
@@ -86,7 +86,9 @@ impl Drop for TempFile {
     }
 }
 
-pub(crate) async fn run_job(state: &AppState, job: ClaimedJob) -> ApiResult<JobOutcome> {
+/// Resolves the branch head and indexes it when it changed. Embedding is a separate step
+/// (`embed::embed_pending`), so the worker can hand it to an embedding slot.
+pub(crate) async fn index_job(state: &AppState, job: ClaimedJob) -> ApiResult<JobOutcome> {
     let repo_id = job.repo_id;
     let mut repo = state
         .db
@@ -105,15 +107,13 @@ pub(crate) async fn run_job(state: &AppState, job: ClaimedJob) -> ApiResult<JobO
     };
     let force = job.force || repo.chunker_version != CHUNKER_VERSION;
 
-    let mut outcome = if force || repo.indexed_commit.as_deref() != Some(head.as_str()) {
+    if force || repo.indexed_commit.as_deref() != Some(head.as_str()) {
         index_commit(state, job.id, &repo, &token, &head, force)
             .await
-            .map_err(|err| forget_rejected_token(state, &repo, err))?
+            .map_err(|err| forget_rejected_token(state, &repo, err))
     } else {
-        JobOutcome::default()
-    };
-    outcome.embedded = embed::embed_pending(state, repo.id, job.id).await?;
-    Ok(outcome)
+        Ok(JobOutcome::default())
+    }
 }
 
 /// The current head of the tracked branch, recorded on the job for the Activity table. A pushed

@@ -51,6 +51,8 @@ pub struct AppState {
     /// Pause after the embeddings provider answered 429, shared by every job and search; owned by
     /// `index::embedder`.
     pub embed_gate: Arc<RateGate>,
+    /// Jobs that embed their chunks at once (`SOURCELENS_EMBED_CONCURRENCY`); owned by `index::jobs`.
+    pub embed_slots: Arc<tokio::sync::Semaphore>,
 }
 
 impl AppState {
@@ -77,6 +79,7 @@ impl AppState {
             cfg.github.clone(),
             cfg.github_api_url.clone(),
         ));
+        let embed_slots = Arc::new(tokio::sync::Semaphore::new(cfg.embed_concurrency));
         Ok(Self {
             cfg: Arc::new(cfg),
             db,
@@ -98,6 +101,7 @@ impl AppState {
             )),
             query_vectors: Arc::new(Mutex::new(QueryVectorCache::default())),
             embed_gate: Arc::new(RateGate::default()),
+            embed_slots,
         })
     }
 }

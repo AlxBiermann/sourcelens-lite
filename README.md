@@ -227,6 +227,8 @@ Changing the base URL, model, dimensions or document prefix re-embeds all chunks
 
 When the provider answers `429 Too Many Requests`, SourceLens pauses every embedding request of every job for the `Retry-After` time (without one: 1, 2, 4 … up to 60 seconds) instead of letting each job run into the limit on its own. "Repositories" and the repository page show the pause and how long it lasts. A batch keeps retrying rate limits for up to 10 minutes before its job fails; "Sync now" then continues with the chunks that are still missing. Searches during the pause skip the semantic part (`provider_error`) instead of waiting.
 
+Checking GitHub for a new commit and indexing it do not wait for embeddings: after indexing, a job with chunks to embed moves on to one of `SOURCELENS_EMBED_CONCURRENCY` embedding slots and frees its index slot for the next repository. Until a slot is free, the repository shows "Waiting to embed"; a new sync of the same repository takes over from a job that is still waiting.
+
 ## Sync
 
 Besides the `push` webhook, index jobs are queued by "Sync now" on a repository, by "Sync all" on "Repositories" (every connected repository; disconnected ones are skipped) and, for every connected repository, at each start. Every signed-in user can sync.
@@ -256,7 +258,8 @@ SourceLens reads its configuration from environment variables (and from a `.env`
 | `SOURCELENS_BIND` | `0.0.0.0:3000` | Listen address. Keep port 3000 in the container image; its health check calls `http://127.0.0.1:3000/healthz`. |
 | `SOURCELENS_DATA_DIR` | `./data` (`/data` in the image) | Holds `sourcelens.db`, `secret.key` and `tmp/`. Set to mode 0700 at every start; `tmp/` is emptied at every start. |
 | `SOURCELENS_SECRET_KEY` | unset | Base64 of 32 bytes, for example from `openssl rand -base64 32`. Encrypts the GitHub App credentials, GitHub sign-in tokens, the embeddings API key and the SSO client secret in the database, and encrypts and signs the client IDs that agents receive when they register over OAuth. If unset, `secret.key` is created in the data directory on first start and reused. |
-| `SOURCELENS_INDEX_CONCURRENCY` | `2` | Index jobs that run in parallel. |
+| `SOURCELENS_INDEX_CONCURRENCY` | `2` | Index jobs that check GitHub and index changed files in parallel. |
+| `SOURCELENS_EMBED_CONCURRENCY` | `2` | Index jobs that embed their chunks in parallel. The others wait after indexing, without holding up indexing. Requests to the embeddings provider share one rate-limit pause, so more slots only help when the provider, not its rate limit, is the bottleneck. |
 | `SOURCELENS_MAX_FILE_BYTES` | `1048576` | Larger files are not indexed. |
 | `SOURCELENS_MAX_ARCHIVE_BYTES` | `2147483648` | Repository archives larger than this fail the index job. Archives (tarballs) are downloaded when more than 200 files changed or GitHub truncates the file tree of a very large repository. |
 | `SOURCELENS_DEV_ORIGIN` | unset | Extra browser origin allowed to call the API, for the UI dev server. |
