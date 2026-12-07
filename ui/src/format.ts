@@ -1,5 +1,7 @@
 const numberFormat = new Intl.NumberFormat('en-US');
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const clockFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+const dayClockFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 
 export function count(n: number): string {
   return numberFormat.format(n);
@@ -34,6 +36,21 @@ export function duration(start: number | null, end: number | null): string {
   if (minutes < 60) return seconds ? `${minutes} min ${seconds} s` : `${minutes} min`;
   const hours = Math.floor(minutes / 60);
   return `${hours} h ${minutes % 60} min`;
+}
+
+/** "About 58 min left" for a remaining time in milliseconds. */
+export function timeLeft(ms: number): string {
+  if (ms < 60_000) return 'Less than a minute left';
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 90) return `About ${minutes} min left`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `About ${hours} h ${rest} min left` : `About ${hours} h left`;
+}
+
+/** Local clock time of Unix milliseconds `at`, with the weekday when it is not today. */
+export function clockTime(at: number, now = Date.now()): string {
+  return new Date(at).toDateString() === new Date(now).toDateString() ? clockFormat.format(at) : dayClockFormat.format(at);
 }
 
 export function shortSha(sha: string | null): string {

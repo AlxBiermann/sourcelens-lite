@@ -1,11 +1,12 @@
-import { useState, type CSSProperties, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, type Job, type JobTrigger, type RepositoryDetail as Detail } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { Field } from '../components/Field';
 import { LoadState } from '../components/LoadState';
+import { JobProgress } from '../components/JobProgress';
 import { CellLabel, Notice, PageHeader } from '../components/Shell';
-import { StatusBlock, clampedProgress, jobProgressText, repoStatus, useEmbeddingsOn } from '../components/StatusBlock';
+import { StatusBlock, repoStatus, useEmbeddings } from '../components/StatusBlock';
 import { useAction } from '../hooks/useAction';
 import { useApi } from '../hooks/useApi';
 import { ago, count, duration, sentence, shortSha } from '../format';
@@ -41,7 +42,7 @@ export function RepositoryDetail() {
   const [active, setActive] = useState(false);
   const detail = useApi<Detail>(`/api/repositories/${id}`, { pollMs: active ? 2000 : 15000 });
   const branches = useApi<Branches>(`/api/repositories/${id}/branches`);
-  const embeddingsOn = useEmbeddingsOn();
+  const embeddings = useEmbeddings(active);
   const action = useAction();
   const [confirming, setConfirming] = useState(false);
   const [confirmingRebuild, setConfirmingRebuild] = useState(false);
@@ -97,7 +98,6 @@ export function RepositoryDetail() {
 
   const status = repoStatus(repo);
   const job = repo.activeJob;
-  const progress = job?.status === 'running' ? clampedProgress(job, embeddingsOn) : 0;
   // GET …/branches returns only GitHub's first page; keep the tracked branch selectable when it is not on it.
   const listed = branches.data?.branches ?? [repo.effectiveBranch];
   const branchOptions = repo.branch !== null && !listed.includes(repo.branch) ? [repo.branch, ...listed] : listed;
@@ -162,14 +162,7 @@ export function RepositoryDetail() {
         </dl>
       </div>
 
-      {job ? (
-        <div className="sl-progress" style={{ '--p': `${progress}%` } as CSSProperties}>
-          <div className="sl-progress-track" role="progressbar" aria-label="Indexing progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
-            <div className="sl-progress-fill" />
-          </div>
-          <p className="sl-progress-text">{jobProgressText(job)}</p>
-        </div>
-      ) : null}
+      {job ? <JobProgress job={job} embeddingsOn={embeddings.on} pausedUntil={embeddings.pausedUntil} /> : null}
 
       <section className="sl-section" aria-labelledby="branch-heading">
         <h2 className="sl-section-title" id="branch-heading">

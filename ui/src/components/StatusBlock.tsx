@@ -36,9 +36,11 @@ export function jobProgressText(job: Job): string {
   return 'Reading the branch';
 }
 
-/** Whether embeddings are on; decides how indexing progress is scaled. */
-export function useEmbeddingsOn(): boolean {
-  return useApi<EmbeddingSettings>('/api/settings/embeddings').data?.enabled ?? false;
+/** Whether embeddings are on (decides how indexing progress is scaled) and the end of a pause after a
+ * provider rate limit, in Unix seconds. Polled while `active`. */
+export function useEmbeddings(active = false): { on: boolean; pausedUntil: number | null } {
+  const settings = useApi<EmbeddingSettings>('/api/settings/embeddings', { pollMs: active ? 5000 : undefined });
+  return { on: settings.data?.enabled ?? false, pausedUntil: settings.data?.pausedUntil ?? null };
 }
 
 export function StatusBlock({ status }: { status: RepoStatus }) {

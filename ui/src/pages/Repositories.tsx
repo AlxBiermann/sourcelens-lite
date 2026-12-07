@@ -5,7 +5,8 @@ import { Field } from '../components/Field';
 import { LoadState } from '../components/LoadState';
 import { RepoRow } from '../components/RepoRow';
 import { Notice, PageHeader } from '../components/Shell';
-import { useEmbeddingsOn } from '../components/StatusBlock';
+import { SyncSummary } from '../components/SyncSummary';
+import { useEmbeddings } from '../components/StatusBlock';
 import { plural } from '../format';
 import { useAction } from '../hooks/useAction';
 import { useApi } from '../hooks/useApi';
@@ -22,7 +23,7 @@ export function Repositories() {
   const [filter, setFilter] = useState('');
   const repos = useApi<Repository[]>('/api/repositories', { pollMs: active ? 2000 : 15000 });
   const github = useApi<GithubSettings>('/api/settings/github');
-  const embeddingsOn = useEmbeddingsOn();
+  const embeddings = useEmbeddings(active);
   const action = useAction();
   const user = useUser();
   const awaiting = user.role === 'owner' ? user.pendingApprovals : 0;
@@ -93,6 +94,7 @@ export function Repositories() {
         </Notice>
       ) : null}
       <LoadState state={repos} />
+      {repos.data ? <SyncSummary repos={repos.data} embeddingsOn={embeddings.on} pausedUntil={embeddings.pausedUntil} /> : null}
       {repos.data && repos.data.length === 0 ? (
         <div className="sl-empty">
           <p className="sl-empty-text">No repositories yet. Add one and SourceLens indexes its default branch.</p>
@@ -107,7 +109,7 @@ export function Repositories() {
       {shown.length > 0 ? (
         <ul className="sl-ledger" aria-label="Connected repositories">
           {shown.map((repo) => (
-            <RepoRow key={repo.id} repo={repo} embeddingsOn={embeddingsOn} onSync={sync} syncing={action.busy === repo.id} />
+            <RepoRow key={repo.id} repo={repo} embeddingsOn={embeddings.on} onSync={sync} syncing={action.busy === repo.id} />
           ))}
         </ul>
       ) : null}

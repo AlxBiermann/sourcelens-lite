@@ -5,7 +5,7 @@ import { CodeBlock } from '../components/CodeBlock';
 import { Field } from '../components/Field';
 import { LoadState } from '../components/LoadState';
 import { Notice, PageHeader } from '../components/Shell';
-import { useEmbeddingsOn } from '../components/StatusBlock';
+import { useEmbeddings } from '../components/StatusBlock';
 import { useApi } from '../hooks/useApi';
 import { plural } from '../format';
 
@@ -49,7 +49,7 @@ type Settled = { key: string; result: SearchResult | null; error: string | null 
 export function Playground() {
   const repos = useApi<Repository[]>('/api/repositories');
   const languages = useApi<SearchLanguages>('/api/search/languages');
-  const embeddingsOn = useEmbeddingsOn();
+  const embeddingsOn = useEmbeddings().on;
   const [params, setParams] = useSearchParams();
   // The URL holds the executed search, so reload, links and back/forward show it again.
   const q = params.get('q')?.trim() ?? '';

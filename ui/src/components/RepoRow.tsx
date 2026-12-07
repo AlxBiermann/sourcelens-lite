@@ -8,8 +8,14 @@ function detail(repo: Repository, status: RepoStatus, embeddingsOn: boolean): Re
   switch (status) {
     case 'indexing':
       return repo.activeJob ? jobProgressText(repo.activeJob) : null;
-    case 'failed':
-      return <span className="sl-row-error">{repo.lastJob?.error ?? 'Indexing failed.'}</span>;
+    case 'failed': {
+      const error = repo.lastJob?.error ?? 'Indexing failed.';
+      return (
+        <span className="sl-row-error" title={error}>
+          {error}
+        </span>
+      );
+    }
     case 'disconnected':
       return repo.stateReason ?? 'No access on GitHub';
     case 'queued':

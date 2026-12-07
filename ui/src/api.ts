@@ -103,6 +103,8 @@ export type EmbeddingSettings = {
   embeddedChunks: number;
   totalChunks: number;
   failedChunks: number;
+  /** Unix seconds at which the pause after a provider rate limit ends; null when not paused. */
+  pausedUntil: number | null;
 };
 
 export type EmbeddingSettingsInput = {
