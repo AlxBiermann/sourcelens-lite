@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
+use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 use serde::{Serialize, Serializer};
 
 /// `chunks.embed_state`: waiting for an embedding.
@@ -49,8 +49,8 @@ macro_rules! text_enum {
         }
 
         impl ToSql for $name {
-            fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-                Ok(ToSqlOutput::from(self.as_str()))
+            fn to_sql(&self, assign: Assign<'_>) -> rusqlite::Result<()> {
+                self.as_str().to_sql(assign)
             }
         }
 
