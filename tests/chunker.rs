@@ -628,6 +628,32 @@ fn cpp_header_with_h_extension_gets_symbols() {
 }
 
 #[test]
+fn scala_values_are_named_after_the_bound_name() {
+    let content = r#"object Main {
+  lazy val cache: Map[String, User] = Map.empty
+  @volatile var running: Boolean = false
+  val limit = 10
+  val first, second: Int = 5
+  val (left, right) = (1, 2)
+  val Some(user) = find("1")
+  val codec.Json(body) = read()
+  val _ = register()
+}
+"#;
+    let (_, symbols) = chunk("src/Main.scala", content);
+    let names: Vec<&str> = symbols
+        .iter()
+        .filter(|symbol| symbol.kind == "property")
+        .map(|symbol| symbol.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["cache", "running", "limit", "first", "left", "user", "body"]
+    );
+    assert_eq!(symbol(&symbols, "cache").qualified_name, "Main.cache");
+}
+
+#[test]
 fn large_markdown_file_is_chunked_quickly() {
     let content = (1..=20_000)
         .map(|section| format!("## Section {section}\n\nNotes for section {section}.\n\n"))

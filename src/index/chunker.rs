@@ -10,7 +10,7 @@ use std::cmp::Reverse;
 use super::adapter::{self, AdapterChunk};
 use super::markdown;
 
-pub const CHUNKER_VERSION: i64 = 2;
+pub const CHUNKER_VERSION: i64 = 3;
 /// Chunk budget in non-whitespace characters, measured over whole lines.
 pub const MAX_CHUNK_CHARS: u32 = 2000;
 /// Sibling chunks that are both below this many non-whitespace characters merge.

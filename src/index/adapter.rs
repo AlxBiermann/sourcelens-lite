@@ -1333,6 +1333,9 @@ fn chunk_name(language: &str, node: Node<'_>, source: &[u8]) -> Option<String> {
                 .to_owned(),
         ),
         ("kotlin", "secondary_constructor") => Some("constructor".to_owned()),
+        ("scala", "val_definition" | "var_definition") => node
+            .child_by_field_name("pattern")
+            .and_then(|pattern| scala_bound_name(pattern, source)),
         ("go", "type_declaration") => go_specs(node)
             .into_iter()
             .next()
@@ -1356,6 +1359,22 @@ fn chunk_name(language: &str, node: Node<'_>, source: &[u8]) -> Option<String> {
             .map(|(name, _)| name),
         _ => node_name(node, source),
     }
+}
+
+/// The first name a Scala pattern binds: `Some(user)` → `user`; `None` when it binds none (`_`).
+fn scala_bound_name(pattern: Node<'_>, source: &[u8]) -> Option<String> {
+    let mut stack = vec![pattern];
+    while let Some(node) = stack.pop() {
+        match node.kind() {
+            "identifier" | "operator_identifier" => {
+                return node.utf8_text(source).ok().map(str::to_owned);
+            }
+            // The extractor of `codec.Json(value)`; its path segments are identifiers too.
+            "stable_type_identifier" => {}
+            _ => stack.extend(named_children_of(node).into_iter().rev()),
+        }
+    }
+    None
 }
 
 /// Name and scope of a C/C++ function definition: `void ns::Widget::draw()` → ("draw",
